@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN" data-dl-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#14101a" />
+    <meta name="description" content="__SITE_DESCRIPTION__" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="__SITE_TITLE__" />
+    <meta property="og:title" content="__SITE_TITLE__" />
+    <meta property="og:description" content="__SITE_DESCRIPTION__" />
+    <meta name="twitter:card" content="summary" />
+    <title>__SITE_TITLE__</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      /* Critical boot styles: this splash must render before the JS bundle. */
+      html {
+        background: #14101a;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #14101a;
+      }
+
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        overflow: hidden;
+        background:
+          radial-gradient(760px 560px at 72% 38%, rgba(214, 140, 245, 0.18), transparent 62%),
+          radial-gradient(620px 480px at 24% 72%, rgba(139, 124, 255, 0.13), transparent 62%),
+          linear-gradient(160deg, #0b0812 0%, #08060c 100%);
+        color: #f6eefb;
+        font-family:
+          "Space Grotesk Variable", "Inter Variable", ui-sans-serif, system-ui, "Segoe UI",
+          "Microsoft YaHei", sans-serif;
+      }
+
+      .boot-rings {
+        position: relative;
+        width: 172px;
+        height: 172px;
+        margin-bottom: 8px;
+      }
+
+      .boot-rings .boot-ring {
+        position: absolute;
+        inset: 0;
+        border: 1px solid rgba(243, 169, 230, 0.2);
+        border-top-color: #f3a9e6;
+        border-radius: 50%;
+        animation: boot-spin 7s linear infinite;
+      }
+
+      .boot-rings .boot-ring:nth-child(2) {
+        inset: 22px;
+        border-style: dashed;
+        border-top-color: transparent;
+        border-right-color: rgba(255, 212, 71, 0.7);
+        animation-duration: 4.6s;
+        animation-direction: reverse;
+      }
+
+      .boot-mark {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        filter: drop-shadow(0 8px 30px rgba(216, 140, 245, 0.35));
+        animation: boot-breathe 2.6s ease-in-out infinite alternate;
+      }
+
+      .boot-mark svg {
+        width: 54px;
+        height: 54px;
+      }
+
+      .boot-title {
+        font-size: clamp(1.4rem, 4.8vw, 2rem);
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        background: linear-gradient(112deg, #ffd7f5 0%, #f3a9e6 24%, #d79bf7 52%, #a9a4ff 78%, #9bd0ff 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        -webkit-text-fill-color: transparent;
+        text-align: center;
+        padding-inline: 20px;
+      }
+
+      .boot-brand {
+        font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+        font-size: 0.56rem;
+        letter-spacing: 0.34em;
+        color: rgba(246, 238, 251, 0.45);
+        text-transform: uppercase;
+        text-align: center;
+        padding-inline: 20px;
+      }
+
+      .boot-bar {
+        position: relative;
+        width: min(240px, 62vw);
+        height: 1px;
+        margin-top: 10px;
+        background: rgba(244, 236, 223, 0.14);
+        overflow: hidden;
+      }
+
+      .boot-bar span {
+        position: absolute;
+        inset-block: 0;
+        left: -40%;
+        width: 40%;
+        background: linear-gradient(90deg, transparent, #ffd447, transparent);
+        animation: boot-scan 1.9s cubic-bezier(0.22, 0.9, 0.24, 1) infinite;
+      }
+
+      .boot-hint {
+        font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+        font-size: 0.56rem;
+        letter-spacing: 0.22em;
+        color: rgba(246, 238, 251, 0.32);
+      }
+
+      [data-dl-theme="light"] #boot-splash {
+        background:
+          radial-gradient(760px 560px at 72% 38%, rgba(218, 160, 240, 0.34), transparent 62%),
+          radial-gradient(620px 480px at 24% 72%, rgba(162, 156, 255, 0.22), transparent 62%),
+          linear-gradient(160deg, #fbf7fc 0%, #f3ebf7 100%);
+        color: #2b2135;
+      }
+
+      [data-dl-theme="light"] .boot-rings .boot-ring {
+        border-color: rgba(126, 78, 148, 0.18);
+        border-top-color: #b548ad;
+      }
+
+      [data-dl-theme="light"] .boot-rings .boot-ring:nth-child(2) {
+        border-right-color: #b47a1f;
+      }
+
+      [data-dl-theme="light"] .boot-brand,
+      [data-dl-theme="light"] .boot-hint {
+        color: rgba(43, 33, 53, 0.42);
+      }
+
+      [data-dl-theme="light"] .boot-bar {
+        background: rgba(43, 33, 53, 0.12);
+      }
+
+      @keyframes boot-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes boot-breathe {
+        from {
+          transform: scale(0.94);
+          opacity: 0.72;
+        }
+        to {
+          transform: scale(1.04);
+          opacity: 1;
+        }
+      }
+
+      @keyframes boot-scan {
+        0% {
+          transform: translateX(0);
+        }
+        100% {
+          transform: translateX(360%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .boot-rings span,
+        .boot-mark,
+        .boot-bar span {
+          animation: none;
+        }
+      }
+    </style>
+    <script>
+      // Paint the stored theme before React mounts to avoid a flash.
+      (function () {
+        try {
+          var stored = window.localStorage.getItem("malsa-theme");
+          // A shareable override, e.g. /?theme=light, also used by visual QA.
+          var forced = new URLSearchParams(window.location.search).get("theme");
+          if (forced === "light" || forced === "dark") {
+            stored = forced;
+            window.localStorage.setItem("malsa-theme", forced);
+          }
+          document.documentElement.setAttribute(
+            "data-dl-theme",
+            stored === "light" ? "light" : "dark",
+          );
+        } catch (error) {
+          document.documentElement.setAttribute("data-dl-theme", "dark");
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root">
+      <div id="boot-splash" aria-hidden="true">
+        <div class="boot-rings">
+          <span class="boot-ring"></span>
+          <span class="boot-ring"></span>
+          <span class="boot-mark">
+            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="boot-brand-gradient" x1="10" y1="8" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FBC0F2" />
+                  <stop offset="0.5" stop-color="#D79BF7" />
+                  <stop offset="1" stop-color="#96A6FF" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M16 30.5 32 15l16 15.5V48a2 2 0 0 1-2 2H38V38.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2V50H18a2 2 0 0 1-2-2V30.5Z"
+                stroke="url(#boot-brand-gradient)"
+                stroke-width="2.7"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+            </svg>
+          </span>
+        </div>
+        <div class="boot-title">__SITE_TITLE__</div>
+        <div class="boot-brand">__SITE_BRAND__ // INITIALIZING LITTLE NEST</div>
+        <div class="boot-bar"><span></span></div>
+        <div class="boot-hint" data-boot-hint>SIGNAL / SYNCING</div>
+      </div>
+      <noscript>
+        <div style="padding: 48px; color: #f6eefb; font-family: sans-serif">
+          这间小窝需要 JavaScript 才能点亮。请启用 JavaScript 后刷新页面。
+        </div>
+      </noscript>
+    </div>
+    <script>
+      window.setTimeout(function () {
+        var hint = document.querySelector("[data-boot-hint]");
+        if (hint) hint.textContent = "LOADING SLOWER THAN USUAL · 请检查网络或刷新";
+      }, 8000);
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,201 @@
+/* ==========================================================================
+   Malsa の 小窝 — theme tokens
+   The site paints its own pink→violet world and bridges the Deyloom tokens so
+   every library component (button, input, dialog, toast…) inherits it.
+   ========================================================================== */
+
+:root {
+  color-scheme: dark;
+
+  /* ── brand ─────────────────────────────────────────────────────────── */
+  --m-rose: #f3a9e6;
+  --m-orchid: #d79bf7;
+  --m-iris: #a29cff;
+  --m-sky: #93d2ff;
+  --m-mint: #9be7cd;
+  --m-gold: #ffd29a;
+  --m-gradient: linear-gradient(
+    112deg,
+    #ffd7f5 0%,
+    #f3a9e6 22%,
+    #d79bf7 48%,
+    #a9a4ff 74%,
+    #9bd0ff 100%
+  );
+  --m-gradient-strong: linear-gradient(118deg, #ff9ee1 0%, #d795f0 42%, #9b9bff 78%, #8cc6ff 100%);
+  --m-gradient-soft: linear-gradient(120deg, rgba(243, 169, 230, 0.22), rgba(162, 156, 255, 0.16));
+
+  /* ── surfaces ──────────────────────────────────────────────────────── */
+  --m-bg: #14101a;
+  --m-bg-deep: #0f0c14;
+  --m-surface: rgba(31, 24, 39, 0.72);
+  --m-surface-solid: #1d1626;
+  --m-surface-2: #251c31;
+  --m-surface-3: #2d2238;
+  --m-glass: linear-gradient(160deg, rgba(43, 32, 54, 0.82), rgba(24, 18, 33, 0.78));
+  --m-border: rgba(243, 169, 230, 0.13);
+  --m-border-strong: rgba(243, 169, 230, 0.28);
+  --m-border-faint: rgba(243, 169, 230, 0.07);
+
+  /* ── ink ───────────────────────────────────────────────────────────── */
+  --m-ink: #f6eefb;
+  --m-ink-muted: #c3b3d1;
+  --m-ink-subtle: #93849f;
+  --m-ink-faint: #6f627c;
+  --m-prose-ink: #ded1ea;
+
+  /* ── effects ───────────────────────────────────────────────────────── */
+  --m-glow: 0 30px 90px -42px rgba(216, 140, 245, 0.65);
+  --m-glow-soft: 0 18px 60px -30px rgba(216, 140, 245, 0.4);
+  --m-shadow-card: 0 24px 70px -44px rgba(8, 4, 14, 0.9);
+  --m-radius-sm: 12px;
+  --m-radius-md: 18px;
+  --m-radius-lg: 24px;
+  --m-radius-xl: 32px;
+  --m-content-width: 1200px;
+  --m-page-gutter: clamp(18px, 4vw, 48px);
+  --m-font-body: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --m-font-display: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, system-ui,
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --m-font-mono: ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Menlo,
+    monospace;
+
+  /* ── Deyloom bridge (dark) ─────────────────────────────────────────── */
+  --dl-color-bg: #14101a;
+  --dl-color-bg-subtle: #191321;
+  --dl-color-surface: #1c1524;
+  --dl-color-surface-raised: #241b2f;
+  --dl-color-surface-sunken: #100c16;
+  --dl-color-surface-inset: #191221;
+  --dl-color-border: rgba(243, 169, 230, 0.14);
+  --dl-color-border-strong: rgba(243, 169, 230, 0.3);
+  --dl-color-ink: #f6eefb;
+  --dl-color-ink-muted: #c3b3d1;
+  --dl-color-ink-subtle: #93849f;
+
+  --dl-color-accent: #e9a2ec;
+  --dl-color-accent-hover: #f5bdf5;
+  --dl-color-accent-active: #d98fdd;
+  --dl-color-accent-strong: #e9a2ec;
+  --dl-color-accent-strong-hover: #f5bdf5;
+  --dl-color-accent-strong-active: #d98fdd;
+  --dl-color-accent-ink: #241327;
+  --dl-color-accent-soft: rgba(233, 162, 236, 0.14);
+  --dl-color-accent-soft-ink: #f3c4f2;
+
+  --dl-color-danger: #ff849f;
+  --dl-color-danger-soft: rgba(255, 132, 159, 0.13);
+  --dl-color-danger-ink: #2a1018;
+  --dl-color-success: #7ee1b6;
+  --dl-color-warning: #ffd08e;
+  --dl-color-ring: rgba(243, 169, 230, 0.45);
+  --dl-color-overlay: rgba(8, 5, 12, 0.72);
+
+  --dl-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --dl-shadow-2: 0 4px 14px -6px rgba(0, 0, 0, 0.5), 0 14px 32px -18px rgba(0, 0, 0, 0.6);
+  --dl-shadow-3: 0 8px 22px rgba(0, 0, 0, 0.42), 0 32px 64px -24px rgba(0, 0, 0, 0.72);
+  --dl-edge: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --dl-edge-translucent: inset 0 1px 0 rgba(255, 255, 255, 0.13);
+
+  --dl-radius-xs: 8px;
+  --dl-radius-sm: 12px;
+  --dl-radius-md: 16px;
+  --dl-radius-lg: 22px;
+  --dl-radius-xl: 30px;
+
+  --dl-font-sans: var(--m-font-body);
+  --dl-scrollbar-size: 8px;
+  --dl-scrollbar-thumb: rgba(243, 169, 230, 0.24);
+  --dl-scrollbar-thumb-hover: rgba(243, 169, 230, 0.4);
+}
+
+/* ── light palette ───────────────────────────────────────────────────── */
+[data-dl-theme="light"] {
+  color-scheme: light;
+  --m-bg: #fbf7fc;
+  --m-bg-deep: #f5edf8;
+  --m-surface: rgba(255, 255, 255, 0.74);
+  --m-surface-solid: #fffdfe;
+  --m-surface-2: #f6edfa;
+  --m-surface-3: #efdef5;
+  --m-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(250, 242, 253, 0.78));
+  --m-border: rgba(126, 78, 148, 0.15);
+  --m-border-strong: rgba(126, 78, 148, 0.3);
+  --m-border-faint: rgba(126, 78, 148, 0.08);
+  --m-ink: #2b2135;
+  --m-ink-muted: #5f516e;
+  --m-ink-subtle: #8a7b98;
+  --m-ink-faint: #a595b2;
+  --m-prose-ink: #3d3049;
+
+  --m-gradient: linear-gradient(112deg, #c245a9 0%, #a94acb 34%, #7c66dd 66%, #5a7fd6 100%);
+  --m-gradient-strong: linear-gradient(118deg, #b83aa4 0%, #9447cd 44%, #6f63d6 78%, #4f7cca 100%);
+
+  --m-glow: 0 30px 90px -46px rgba(176, 84, 205, 0.42);
+  --m-glow-soft: 0 18px 60px -32px rgba(176, 84, 205, 0.25);
+  --m-shadow-card: 0 24px 60px -46px rgba(74, 42, 92, 0.4);
+
+  --dl-color-bg: #fbf7fc;
+  --dl-color-bg-subtle: #f5edf8;
+  --dl-color-surface: #ffffff;
+  --dl-color-surface-raised: #ffffff;
+  --dl-color-surface-sunken: #f2e9f6;
+  --dl-color-surface-inset: #f7f0fa;
+  --dl-color-border: rgba(126, 78, 148, 0.16);
+  --dl-color-border-strong: rgba(126, 78, 148, 0.32);
+  --dl-color-ink: #2b2135;
+  --dl-color-ink-muted: #5f516e;
+  --dl-color-ink-subtle: #8a7b98;
+
+  --dl-color-accent: #b548ad;
+  --dl-color-accent-hover: #c65cbe;
+  --dl-color-accent-active: #a13a9a;
+  --dl-color-accent-strong: #9c3b93;
+  --dl-color-accent-strong-hover: #b04ba6;
+  --dl-color-accent-strong-active: #8a3282;
+  --dl-color-accent-ink: #fffafd;
+  --dl-color-accent-soft: rgba(181, 72, 173, 0.12);
+  --dl-color-accent-soft-ink: #8f2f88;
+  --dl-color-danger: #c93b54;
+  --dl-color-danger-soft: rgba(201, 59, 84, 0.1);
+  --dl-color-danger-ink: #fff7f8;
+  --dl-color-success: #2f8f68;
+  --dl-color-warning: #b46b1c;
+  --dl-color-ring: rgba(181, 72, 173, 0.4);
+  --dl-color-overlay: rgba(46, 22, 56, 0.4);
+
+  --dl-shadow-1: 0 1px 2px rgba(74, 42, 92, 0.08);
+  --dl-shadow-2: 0 4px 12px -6px rgba(74, 42, 92, 0.14), 0 12px 28px -18px rgba(74, 42, 92, 0.18);
+  --dl-shadow-3: 0 10px 24px -12px rgba(74, 42, 92, 0.18), 0 30px 60px -30px rgba(74, 42, 92, 0.26);
+  --dl-edge: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --dl-edge-translucent: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+
+  --dl-scrollbar-thumb: rgba(126, 78, 148, 0.22);
+  --dl-scrollbar-thumb-hover: rgba(126, 78, 148, 0.38);
+}
+
+/* Portals inherit tokens from :root; keep them cohesive with the site. */
+.dl-dialog__panel,
+.dl-drawer__panel,
+.dl-alert-dialog__panel {
+  background: var(--m-glass);
+  border-color: var(--m-border-strong);
+  box-shadow: var(--m-glow), var(--dl-shadow-3);
+  backdrop-filter: blur(24px) saturate(130%);
+}
+
+.dl-toast {
+  background: var(--m-glass);
+  border-color: var(--m-border-strong);
+  backdrop-filter: blur(18px);
+}
+
+.dl-popover-content,
+.dl-select-content__panel,
+.dl-dropdown-menu__content,
+.dl-hover-card {
+  background: var(--m-glass);
+  border-color: var(--m-border-strong);
+  backdrop-filter: blur(20px);
+}

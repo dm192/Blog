@@ -1,0 +1,595 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Badge,
+  Button,
+  DeyloomIcons,
+  IconButton,
+  SegmentedControl,
+  Skeleton,
+  Textarea,
+  toast,
+} from "@deyloom/react";
+import type {
+  AccountProfile,
+  AdminComment,
+  CommentItem,
+  CommentStatus,
+} from "@malsa/shared";
+import { useState, type FormEvent } from "react";
+import { CinematicLink } from "../../cinematic/CinematicLink";
+import { ShareCardButton } from "../../components/share/ShareCardDialog";
+import { EmptyState, ErrorState } from "../../components/ui/EmptyState";
+import { cn, formatDateTime, timeAgo } from "../../lib/format";
+import {
+  useAdminComments,
+  useAdminReplyComment,
+  useDeleteComment,
+  useMe,
+  useModerateComment,
+} from "../../lib/hooks";
+import { usePageMeta } from "../../lib/meta";
+import "../../styles/comments.css";
+
+type StatusFilter = CommentStatus | "all";
+type LocalReplies = Record<number, CommentItem[]>;
+type DisplayReply = AdminComment | CommentItem;
+
+interface AdminThread {
+  root: AdminComment;
+  /** Replies delivered as separate rows by the flat admin listing. */
+  flatReplies: AdminComment[];
+}
+
+const MAX_LENGTH = 2000;
+
+const STATUS_META: Record<CommentStatus, { label: string; tone: "success" | "warning" | "neutral" }> = {
+  approved: { label: "已通过", tone: "success" },
+  pending: { label: "待审核", tone: "warning" },
+  rejected: { label: "已拒绝", tone: "neutral" },
+};
+
+/** Group nested or flat reply rows into one message thread view. */
+function groupThreads(items: AdminComment[]): AdminThread[] {
+  const byId = new Map<number, AdminComment>();
+  for (const item of items) byId.set(item.id, item);
+
+  const threads: AdminThread[] = [];
+  const rootThreads = new Map<number, AdminThread>();
+  const replyRows: AdminComment[] = [];
+
+  for (const item of items) {
+    if (item.parentId !== null && byId.has(item.parentId)) {
+      replyRows.push(item);
+      continue;
+    }
+    const thread: AdminThread = { root: item, flatReplies: [] };
+    threads.push(thread);
+    rootThreads.set(item.id, thread);
+  }
+
+  for (const reply of replyRows) {
+    const parent = reply.parentId === null ? undefined : byId.get(reply.parentId);
+    const rootId = parent && parent.parentId !== null ? parent.parentId : reply.parentId;
+    const thread =
+      (rootId === null ? undefined : rootThreads.get(rootId)) ??
+      (reply.parentId === null ? undefined : rootThreads.get(reply.parentId));
+    if (thread) thread.flatReplies.push(reply);
+    else threads.push({ root: reply, flatReplies: [] });
+  }
+
+  for (const thread of threads) {
+    thread.flatReplies.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  }
+  return threads;
+}
+
+function collectReplies(
+  root: AdminComment,
+  flatReplies: AdminComment[],
+  localReplies: CommentItem[] | undefined,
+): DisplayReply[] {
+  const seen = new Set<number>();
+  const replies: DisplayReply[] = [...root.replies, ...flatReplies, ...(localReplies ?? [])];
+  return replies
+    .filter((reply) => {
+      if (seen.has(reply.id)) return false;
+      seen.add(reply.id);
+      return true;
+    })
+    .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+}
+
+function buildAdminReply(
+  parent: AdminComment,
+  content: string,
+  id: number,
+  currentUser: AccountProfile | null,
+): CommentItem {
+  const author = currentUser
+    ? {
+        id: currentUser.id,
+        displayName: currentUser.displayName,
+        avatarUrl: currentUser.avatarUrl,
+        role: currentUser.role,
+        isAdmin: currentUser.role === "admin",
+      }
+    : { id: null, displayName: "站长", avatarUrl: "", role: "guest" as const, isAdmin: true };
+  return {
+    id,
+    parentId: parent.parentId ?? parent.id,
+    targetType: parent.targetType,
+    content,
+    createdAt: new Date().toISOString(),
+    author,
+    likeCount: 0,
+    liked: false,
+    replies: [],
+  };
+}
+
+function CommentAvatar({ author }: { author: CommentItem["author"] }) {
+  return (
+    <Avatar size="xs">
+      {author.avatarUrl ? <AvatarImage src={author.avatarUrl} alt="" /> : null}
+      <AvatarFallback name={author.displayName} />
+    </Avatar>
+  );
+}
+
+function AdminReplyForm({
+  comment,
+  currentUser,
+  onPosted,
+  onCancel,
+}: {
+  comment: AdminComment;
+  currentUser: AccountProfile | null;
+  onPosted: (reply: CommentItem) => void;
+  onCancel: () => void;
+}) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  const reply = useAdminReplyComment();
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const content = value.trim();
+    if (!content) {
+      setError("回复不能为空");
+      return;
+    }
+    setError("");
+    reply.mutate(
+      { id: comment.id, content },
+      {
+        onSuccess: ({ data }) => {
+          onPosted(buildAdminReply(comment, content, data.id, currentUser));
+          toast({ title: "回复已发送", variant: "success" });
+        },
+        onError: (mutationError) => {
+          toast({
+            title: "回复失败",
+            description: mutationError instanceof Error ? mutationError.message : "请稍后再试",
+            variant: "danger",
+          });
+        },
+      },
+    );
+  };
+
+  return (
+    <form className="admin-comment__reply-form" onSubmit={submit} noValidate>
+      <Textarea
+        value={value}
+        onChange={(event) => {
+          setValue(event.target.value);
+          if (error) setError("");
+        }}
+        placeholder={`以站长身份回复 ${comment.author.displayName}…`}
+        aria-label="管理员回复内容"
+        maxLength={MAX_LENGTH}
+        autoResize
+        minRows={2}
+        maxRows={6}
+        invalid={Boolean(error)}
+      />
+      {error ? (
+        <p className="admin-comment__reply-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="admin-comment__reply-foot">
+        <span className="admin-comment__reply-count">
+          {value.length} / {MAX_LENGTH}
+        </span>
+        <div className="admin-comment__actions">
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            取消
+          </Button>
+          <Button
+            type="submit"
+            variant="solid"
+            size="sm"
+            loading={reply.isPending}
+            endIcon={<DeyloomIcons.ArrowRightIcon />}
+          >
+            发送回复
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+function DeleteMessageButton({
+  comment,
+  onDeleted,
+}: {
+  comment: AdminComment;
+  onDeleted: (id: number) => void;
+}) {
+  const remove = useDeleteComment();
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button variant="ghost" tone="danger" size="sm">
+          删除
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogTitle>删除这条留言？</AlertDialogTitle>
+        <AlertDialogDescription>
+          来自「{comment.author.displayName}」的留言及其回复将被永久删除。
+        </AlertDialogDescription>
+        <AlertDialogCancel>取消</AlertDialogCancel>
+        <AlertDialogAction
+          onClick={() => {
+            remove.mutate(comment.id, {
+              onSuccess: () => {
+                onDeleted(comment.id);
+                toast({ title: "留言已删除", variant: "success" });
+              },
+              onError: (error) =>
+                toast({
+                  title: "删除失败",
+                  description: error instanceof Error ? error.message : undefined,
+                  variant: "danger",
+                }),
+            });
+          }}
+        >
+          确认删除
+        </AlertDialogAction>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export default function AdminGuestbookPage() {
+  usePageMeta({ title: "留言板管理 · 控制台" });
+  const [status, setStatus] = useState<StatusFilter>("all");
+  const [page, setPage] = useState(1);
+  const [replyTargetId, setReplyTargetId] = useState<number | null>(null);
+  const [localReplies, setLocalReplies] = useState<LocalReplies>({});
+
+  const { data, isLoading, error, refetch } = useAdminComments({
+    status,
+    targetType: "guestbook",
+    page,
+    pageSize: 10,
+  });
+  const { data: currentUser } = useMe();
+  const moderate = useModerateComment();
+  const messages = data?.data ?? [];
+  const meta = data?.meta;
+  const threads = groupThreads(messages);
+
+  const changeStatus = (message: AdminComment, next: CommentStatus) => {
+    moderate.mutate(
+      { id: message.id, status: next },
+      {
+        onSuccess: () =>
+          toast({
+            title: next === "approved" ? "留言已通过" : "留言已拒绝",
+            variant: "success",
+          }),
+        onError: (mutationError) =>
+          toast({
+            title: "操作失败",
+            description: mutationError instanceof Error ? mutationError.message : undefined,
+            variant: "danger",
+          }),
+      },
+    );
+  };
+
+  const clearLocalReplies = (id: number) => {
+    setLocalReplies((previous) => {
+      if (!(id in previous)) return previous;
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+    if (replyTargetId === id) setReplyTargetId(null);
+  };
+
+  const statusBadge = (value: CommentStatus) => (
+    <Badge variant="soft" tone={STATUS_META[value].tone} size="sm">
+      {STATUS_META[value].label}
+    </Badge>
+  );
+
+  return (
+    <div className="admin-page">
+      <header className="admin-page__head">
+        <div>
+          <span className="kicker">GUESTBOOK MODERATION</span>
+          <h1 className="admin-page__title">留言板管理</h1>
+          <p className="admin-page__desc">公开留言板上的每一句问候，都在这里等候回应。</p>
+        </div>
+        <div className="admin-page__head-actions">
+          <Button asChild variant="outline" size="sm" endIcon={<DeyloomIcons.ArrowRightIcon />}>
+            <CinematicLink to="/guestbook">查看前台留言板</CinematicLink>
+          </Button>
+        </div>
+      </header>
+
+      <div className="admin-toolbar" role="group" aria-label="留言筛选">
+        <SegmentedControl
+          aria-label="按审核状态筛选"
+          items={[
+            { value: "all", label: "全部" },
+            { value: "pending", label: "待审核" },
+            { value: "approved", label: "已通过" },
+            { value: "rejected", label: "已拒绝" },
+          ]}
+          value={status}
+          onValueChange={(value) => {
+            setStatus(value as StatusFilter);
+            setPage(1);
+            setReplyTargetId(null);
+          }}
+        />
+        <span className="admin-toolbar__meta">共 {meta?.total ?? 0} 条记录</span>
+      </div>
+
+      {isLoading ? (
+        <div className="admin-comment-list" aria-busy="true">
+          {[0, 1, 2].map((item) => (
+            <div className="admin-comment" key={item}>
+              <div className="admin-comment__who">
+                <Skeleton variant="circle" width={26} height={26} />
+                <Skeleton variant="text" width="24%" height={14} />
+              </div>
+              <Skeleton variant="text" lines={2} height={14} />
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <ErrorState
+          title="留言板暂时打不开"
+          message={error instanceof Error ? error.message : "请稍后再试。"}
+          action={
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              重新加载
+            </Button>
+          }
+        />
+      ) : threads.length === 0 ? (
+        <EmptyState
+          title={status === "pending" ? "没有待审核的留言" : "留言板还没有消息"}
+          description="等访客留下第一句话吧。"
+        />
+      ) : (
+        <div className="admin-comment-list">
+          {threads.map(({ root, flatReplies }) => {
+            const replies = collectReplies(root, flatReplies, localReplies[root.id]);
+            const latestReply = replies.length > 0 ? (replies[replies.length - 1] ?? null) : null;
+            return (
+              <article className="admin-comment" key={root.id}>
+                <header className="admin-comment__head">
+                  <div className="admin-comment__who">
+                    <CommentAvatar author={root.author} />
+                    <span className="admin-comment__author">{root.author.displayName}</span>
+                    {root.author.isAdmin ? (
+                      <Badge variant="soft" tone="accent" size="sm">
+                        站长
+                      </Badge>
+                    ) : null}
+                    {root.email ? <span className="admin-comment__email">{root.email}</span> : null}
+                    {statusBadge(root.status)}
+                    {root.parentId !== null ? (
+                      <Badge variant="soft" tone="neutral" size="sm">
+                        回复
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <time
+                    className="admin-comment__time"
+                    dateTime={root.createdAt}
+                    title={formatDateTime(root.createdAt)}
+                  >
+                    {timeAgo(root.createdAt)}
+                  </time>
+                </header>
+
+                <p className="admin-comment__content">{root.content}</p>
+
+                {replies.length > 0 ? (
+                  <div className="admin-comment__replies" aria-label="已有回复">
+                    {replies.map((reply) => {
+                      const managed = "status" in reply ? reply : null;
+                      return (
+                        <div
+                          className={cn("admin-comment__reply", reply.author.isAdmin && "is-admin")}
+                          key={reply.id}
+                        >
+                          <div className="admin-comment__reply-head">
+                            <span className="admin-comment__reply-author">
+                              {reply.author.displayName}
+                            </span>
+                            {reply.author.isAdmin ? (
+                              <Badge variant="soft" tone="accent" size="sm">
+                                站长
+                              </Badge>
+                            ) : null}
+                            {managed ? statusBadge(managed.status) : null}
+                            <time
+                              className="admin-comment__reply-time"
+                              dateTime={reply.createdAt}
+                              title={formatDateTime(reply.createdAt)}
+                            >
+                              {timeAgo(reply.createdAt)}
+                            </time>
+                          </div>
+                          <p className="admin-comment__reply-content">{reply.content}</p>
+                          {managed ? (
+                            <div className="admin-comment__reply-actions">
+                              {managed.status !== "approved" ? (
+                                <Button
+                                  variant="soft"
+                                  size="sm"
+                                  loading={
+                                    moderate.isPending && moderate.variables?.id === managed.id
+                                  }
+                                  onClick={() => changeStatus(managed, "approved")}
+                                >
+                                  通过
+                                </Button>
+                              ) : null}
+                              {managed.status !== "rejected" ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => changeStatus(managed, "rejected")}
+                                >
+                                  拒绝
+                                </Button>
+                              ) : null}
+                              <DeleteMessageButton
+                                comment={managed}
+                                onDeleted={clearLocalReplies}
+                              />
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                {replyTargetId === root.id ? (
+                  <AdminReplyForm
+                    comment={root}
+                    currentUser={currentUser ?? null}
+                    onCancel={() => setReplyTargetId(null)}
+                    onPosted={(replyItem) => {
+                      setLocalReplies((previous) => ({
+                        ...previous,
+                        [root.id]: [...(previous[root.id] ?? []), replyItem],
+                      }));
+                      setReplyTargetId(null);
+                    }}
+                  />
+                ) : null}
+
+                <footer className="admin-comment__foot">
+                  <span className="admin-comment__post">
+                    <CinematicLink to="/guestbook">留言板</CinematicLink>
+                    {replies.length > 0 ? (
+                      <span className="admin-comment__reply-total"> · {replies.length} 条回复</span>
+                    ) : (
+                      <span className="admin-comment__reply-total"> · 还没有回复</span>
+                    )}
+                  </span>
+                  <div className="admin-comment__actions">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-expanded={replyTargetId === root.id}
+                      onClick={() =>
+                        setReplyTargetId((current) => (current === root.id ? null : root.id))
+                      }
+                    >
+                      回复
+                    </Button>
+                    {latestReply ? (
+                      <ShareCardButton
+                        message={root}
+                        reply={latestReply}
+                        className="admin-comment__share"
+                      />
+                    ) : null}
+                    {root.status !== "approved" ? (
+                      <Button
+                        variant="soft"
+                        size="sm"
+                        loading={moderate.isPending && moderate.variables?.id === root.id}
+                        onClick={() => changeStatus(root, "approved")}
+                      >
+                        通过
+                      </Button>
+                    ) : null}
+                    {root.status !== "rejected" ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => changeStatus(root, "rejected")}
+                      >
+                        拒绝
+                      </Button>
+                    ) : null}
+                    <DeleteMessageButton comment={root} onDeleted={clearLocalReplies} />
+                  </div>
+                </footer>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {meta && meta.totalPages > 1 ? (
+        <div className="admin-pager">
+          <IconButton
+            label="上一页"
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => {
+              setPage((current) => Math.max(1, current - 1));
+              setReplyTargetId(null);
+            }}
+          >
+            <span className="pagination__chev pagination__chev--prev">
+              <DeyloomIcons.ChevronRightIcon />
+            </span>
+          </IconButton>
+          <span>
+            第 {meta.page} / {meta.totalPages} 页
+          </span>
+          <IconButton
+            label="下一页"
+            variant="outline"
+            size="sm"
+            disabled={page >= meta.totalPages}
+            onClick={() => {
+              setPage((current) => Math.min(meta.totalPages, current + 1));
+              setReplyTargetId(null);
+            }}
+          >
+            <DeyloomIcons.ChevronRightIcon />
+          </IconButton>
+        </div>
+      ) : null}
+    </div>
+  );
+}

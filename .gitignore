@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+*.tsbuildinfo
+apps/web/.vite/
+
+# runtime data (SQLite database, uploads, generated credentials)
+data/
+
+# local configuration
+.env
+.env.local
+.env.*.local
+
+# verification artifacts / logs
+.artifacts/
+coverage/
+*.log
+test-results/
+playwright-report/
+
+# editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

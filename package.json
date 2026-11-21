@@ -1,0 +1,36 @@
+{
+  "name": "malsa-blog",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Malsa の 小窝 — a full-stack personal blog with a DeyloomUI frontend",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "postinstall": "npm run build -w @malsa/shared",
+    "dev": "concurrently -n api,web -c magenta,cyan \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm run dev -w @malsa/api",
+    "dev:web": "npm run dev -w @malsa/web",
+    "build": "npm run build -w @malsa/shared && npm run build -w @malsa/api && npm run build -w @malsa/web",
+    "start": "node apps/api/dist/server.js",
+    "typecheck": "npm run typecheck -w @malsa/shared && npm run typecheck -w @malsa/api && npm run typecheck -w @malsa/web",
+    "test": "npm run test -w @malsa/shared && npm run test -w @malsa/api && npm run test -w @malsa/web",
+    "verify": "npm run typecheck && npm run test && npm run build && node scripts/smoke-api.mjs",
+    "seed:reset": "npm run seed:reset -w @malsa/api",
+    "sync:deyloom": "node scripts/sync-deyloom.mjs",
+    "qa:screenshots": "node scripts/screenshot.mjs",
+    "qa:admin": "node scripts/e2e-admin.mjs",
+    "qa:intro": "node scripts/intro-frames.mjs",
+    "qa:transitions": "node scripts/transition-frames.mjs",
+    "auth:reset": "npm run auth:reset -w @malsa/api"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7",
+    "typescript": "^7.0.2"
+  }
+}

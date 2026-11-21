@@ -1,0 +1,266 @@
+/* ==========================================================================
+   Guestbook reply share card — trigger + dialog + live preview.
+   The card artwork itself is painted on a canvas (see lib/share-card.ts);
+   this file only dresses the dialog around it.
+   ========================================================================== */
+
+/* ── trigger ────────────────────────────────────────────────────────────── */
+
+.share-card-button {
+  letter-spacing: 0.02em;
+}
+
+.share-card-button svg {
+  opacity: 0.92;
+}
+
+.share-card-button:hover:not(:disabled) {
+  box-shadow: 0 12px 28px -22px rgba(243, 169, 230, 0.85);
+}
+
+/* ── dialog shell ───────────────────────────────────────────────────────── */
+
+.dl-dialog__panel.share-dialog {
+  width: min(calc(100vw - 32px), 860px);
+  max-width: 860px;
+  padding: clamp(20px, 2.6vw, 30px);
+  background:
+    radial-gradient(120% 90% at 86% -12%, rgba(243, 169, 230, 0.16), transparent 58%),
+    radial-gradient(110% 90% at 4% 112%, rgba(162, 156, 255, 0.14), transparent 60%),
+    var(--m-glass);
+  border-color: var(--m-border-strong);
+  box-shadow: var(--m-glow), var(--dl-shadow-3);
+}
+
+.share-dialog__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-inline-end: 28px;
+}
+
+.share-dialog__head .dl-dialog__title {
+  font-family: var(--m-font-display);
+  letter-spacing: -0.01em;
+}
+
+.share-dialog__head .dl-dialog__description {
+  color: var(--m-ink-muted);
+}
+
+/* ── canvas preview ─────────────────────────────────────────────────────── */
+
+.share-dialog__preview {
+  position: relative;
+  width: 100%;
+  margin-inline: auto;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #100b17;
+  border: 1px solid var(--m-border-strong);
+  box-shadow:
+    var(--m-glow-soft),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: max-width 220ms cubic-bezier(0.22, 0.9, 0.24, 1);
+}
+
+.share-dialog__preview[data-format="portrait"] {
+  max-width: 320px;
+  aspect-ratio: 1080 / 1440;
+}
+
+.share-dialog__preview[data-format="landscape"] {
+  max-width: 680px;
+  aspect-ratio: 1200 / 630;
+}
+
+.share-dialog__preview canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.share-dialog__rendering {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(14, 9, 20, 0.72);
+  backdrop-filter: blur(3px);
+  color: var(--m-ink-muted);
+  font-family: var(--m-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-align: center;
+  animation: share-card-fade 0.35s ease both;
+}
+
+.share-dialog__error {
+  position: absolute;
+  inset-inline: 14px;
+  bottom: 14px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--dl-color-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--dl-color-danger) 34%, transparent);
+  color: var(--dl-color-danger);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+@keyframes share-card-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ── toolbar: format switch + export actions ────────────────────────────── */
+
+.share-dialog__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  width: 100%;
+  max-width: 660px;
+  margin-inline: auto;
+}
+
+.share-dialog__formats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.share-dialog__dimensions {
+  color: var(--m-ink-faint);
+  font-family: var(--m-font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.share-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-dialog__actions .dl-btn {
+  white-space: nowrap;
+}
+
+/* ── hints ──────────────────────────────────────────────────────────────── */
+
+.share-dialog__hint {
+  margin: 0;
+  width: 100%;
+  max-width: 660px;
+  margin-inline: auto;
+  color: var(--m-ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.65;
+}
+
+.share-dialog__hint + .share-dialog__hint {
+  margin-top: -8px;
+}
+
+.share-dialog__hint--muted {
+  color: var(--m-ink-subtle);
+  font-size: 0.74rem;
+}
+
+/* ── light theme adjustments ────────────────────────────────────────────── */
+
+[data-dl-theme="light"] .dl-dialog__panel.share-dialog {
+  background:
+    radial-gradient(120% 90% at 86% -12%, rgba(181, 72, 173, 0.1), transparent 58%),
+    radial-gradient(110% 90% at 4% 112%, rgba(111, 99, 214, 0.1), transparent 60%),
+    var(--m-glass);
+}
+
+[data-dl-theme="light"] .share-dialog__preview {
+  box-shadow:
+    0 22px 54px -34px rgba(74, 42, 92, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+[data-dl-theme="light"] .share-dialog__rendering {
+  background: rgba(20, 14, 27, 0.7);
+  color: rgba(246, 238, 251, 0.72);
+}
+
+/* ── responsive ─────────────────────────────────────────────────────────── */
+
+@media (max-width: 760px) {
+  .dl-dialog__panel.share-dialog {
+    width: min(calc(100vw - 24px), 860px);
+  }
+
+  .share-dialog__preview[data-format="portrait"] {
+    max-width: 280px;
+  }
+
+  .share-dialog__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .share-dialog__formats {
+    justify-content: space-between;
+  }
+
+  .share-dialog__actions {
+    width: 100%;
+  }
+
+  .share-dialog__actions .dl-btn {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 430px) {
+  .share-dialog__preview[data-format="portrait"] {
+    max-width: 240px;
+  }
+
+  .share-dialog__actions .dl-btn {
+    flex: 1 1 148px;
+  }
+
+  .share-dialog__dimensions {
+    font-size: 0.58rem;
+  }
+}
+
+/* ── reduced motion ─────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .share-dialog__preview {
+    transition: none;
+  }
+
+  .share-dialog__rendering {
+    animation: none;
+  }
+}
+
+[data-dl-motion="reduced"] .share-dialog__preview {
+  transition: none;
+}
+
+[data-dl-motion="reduced"] .share-dialog__rendering {
+  animation: none;
+}
