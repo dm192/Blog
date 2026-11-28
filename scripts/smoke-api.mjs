@@ -161,10 +161,21 @@ try {
 
   const injectedHome = await fetch(`${base}/`);
   const injectedHtml = await injectedHome.text();
+  const bootJson = /<script id="malsa-boot-data" type="application\/json">(.*?)<\/script>/.exec(
+    injectedHtml,
+  )?.[1];
+  let bootIdentity = null;
+  try {
+    bootIdentity = bootJson ? JSON.parse(bootJson) : null;
+  } catch {
+    bootIdentity = null;
+  }
   check(
-    "server-rendered title reflects admin settings",
+    "server-rendered title and boot identity reflect admin settings",
     injectedHtml.includes("<title>Smoke Title Test</title>") &&
-      injectedHtml.includes('content="Smoke Title Test"'),
+      injectedHtml.includes('content="Smoke Title Test"') &&
+      bootIdentity?.siteTitle === "Smoke Title Test" &&
+      !injectedHtml.includes("__SITE_"),
   );
 
   const guestbook = await fetch(`${base}/api/guestbook`);

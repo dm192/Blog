@@ -12,7 +12,6 @@ import { useRef } from "react";
 import { CinematicLink, useCinematicNavigation } from "../cinematic/CinematicLink";
 import { useHeroParallax } from "../cinematic/useHeroParallax";
 import { usePointerTilt } from "../cinematic/usePointerTilt";
-import { SplitText } from "../cinematic/SplitText";
 import { BrandMark } from "../components/ui/BrandMark";
 import { EmptyState, ErrorState } from "../components/ui/EmptyState";
 import { HomeSkeleton } from "../components/ui/HomeSkeleton";
@@ -120,9 +119,7 @@ export default function HomePage() {
             <span className="hero__kicker-dot" aria-hidden />
             {settings.heroKicker}
           </span>
-          <h1 className="hero__title gradient-text" aria-label={settings.siteTitle}>
-            <SplitText text={settings.siteTitle} />
-          </h1>
+          <h1 className="hero__title gradient-text">{settings.siteTitle}</h1>
           <p className="hero__subtitle">{settings.siteTagline}</p>
           <div className="hero__actions">
             <CinematicLink to="/posts" className="cta cta--primary">

@@ -24,10 +24,24 @@ export async function registerUploadsStatic(
 
 function replaceSiteTokens(template: string, store: Store): string {
   const settings = store.getSettings();
+  const bootIdentity = {
+    siteTitle: settings.siteTitle,
+    brandLatin: settings.brandLatin,
+    brandSubtitle: settings.brandSubtitle,
+    introSubtitle: settings.introSubtitle,
+    introKicker: settings.introKicker,
+  };
+  // JSON inside a script tag must not contain literal </script> sequences or
+  // HTML-sensitive characters. Escape the value rather than injecting raw text.
+  const bootJson = JSON.stringify(bootIdentity)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026");
   return template
     .replaceAll("__SITE_TITLE__", escapeXml(settings.siteTitle))
     .replaceAll("__SITE_DESCRIPTION__", escapeXml(settings.siteDescription))
-    .replaceAll("__SITE_BRAND__", escapeXml(settings.brandLatin));
+    .replaceAll("__SITE_BRAND__", escapeXml(settings.brandLatin))
+    .replaceAll("__SITE_BOOT_JSON__", bootJson);
 }
 
 /** Serve the built SPA in production (`SERVE_WEB=1`) with an index fallback. */

@@ -120,13 +120,14 @@ npm run dev
 | `npm run build` | 构建 shared → API → Web |
 | `npm start` | 生产模式，需先 build；`SERVE_WEB=1` |
 | `npm run typecheck` | 三个 workspace 类型检查 |
-| `npm run test` | 全部 Vitest：**132 个**（shared 27 + API 78 + Web 27） |
+| `npm run test` | 全部 Vitest：**138 个**（shared 27 + API 78 + Web 33） |
 | `npm run verify` | 类型检查 + 测试 + 构建 + 生产冒烟 |
 | `npm run seed:reset` | 清库重建演示数据；不会创建管理员 |
 | `npm run auth:reset` | 清空账户/OAuth 配置/会话，保留文章与评论，重新进入 `/setup` |
 | `npm run qa:screenshots` | 截图到 `.artifacts/screenshots/`（需要运行中的站点；后台截图需 `ALLOW_DEV_LOGIN=1`） |
 | `npm run qa:admin` | 无头 Chrome 后台 E2E：登录 → 新建草稿 → API 校验 → 删除 |
 | `npm run qa:intro` | 片头关键帧、Skip、Esc、reduced-motion |
+| `npm run qa:intro-continuity` | 采样开场时间线：无空白帧、进度单调、阶段顺序、标题可见、帘幕完整卸载、Skip/reduced-motion |
 | `npm run qa:transitions` | 封面共享元素 / 帘幕降级 / reduced-motion |
 
 浏览器检查依赖 Chrome/Chromium，脚本会自动查找 `CHROME_PATH`、`/usr/bin/google-chrome`、macOS/Windows 默认路径。QA 的 admin 流程需要以 `ALLOW_DEV_LOGIN=1` 启动服务；生产冒烟脚本会自行设置测试用 env。
@@ -143,7 +144,7 @@ npm run dev
 - **首屏加载链**：`index.html` 内联的静态 Boot Splash（无需 JS bundle）→ React 启动层/片头 → 同尺寸布局骨架；懒加载路由有顶部 signal 进度条，后台与数据区有 HUD 骨架。
 
   ![静态 Boot Splash](docs/screenshots/boot.jpg)
-- **片头**：每次刷新公共页完整播放约 4.2 秒；右下角 Skip 或 Esc 快切；`?intro=0` 关闭，`?intro=1` 强制。登录、初始化、账户、后台路径不播片头。
+- **片头**：每次刷新公共页完整播放约 4.4 秒；静态 Boot Splash 与 React 片头交叉淡入，片头期间预取；右下角 Skip 或 Esc 快切；`?intro=0` 关闭，`?intro=1` 强制。登录、初始化、账户、后台路径不播片头。片头品牌从服务端注入的同一份身份数据读取，慢网下不会出现默认标题闪换。
 - **转场**：Data Router + View Transitions；卡片 → 文章大封面共享元素、多层斜切 wipe、场景编号；不支持 VT 的浏览器降级为 3D 帘幕。
 - **滚动与交互**：Hero 逐字入场 + 指针 3D 倾斜 + 视差；Section 扫描入场；文章 H2/代码/图片 staged reveal；留言/评论与分享卡也有自己的出场。
 - **动效强度**：页脚「剧场 / 克制」持久化；系统 `prefers-reduced-motion` 强制克制；`?motion=calm|theatrical` 可分享/录屏。所有大幅动效在克制模式下关闭，内容可用性不受影响。
@@ -197,9 +198,9 @@ PUBLIC_ORIGIN=https://your.domain SERVE_WEB=1 NODE_ENV=production npm start
 
 ## 验证
 
-- **132 个 Vitest**：API 8 个文件 78 个测试（setup 安全、OAuth mock、账户/角色、文章/标签/设置/RSS/上传、评论/回复/点赞、留言板、v1→v2/v3 迁移），shared 27，Web 27（共享动效策略、分享卡排版等）
+- **138 个 Vitest**：API 8 个文件 78 个测试（setup 安全、OAuth mock、账户/角色、文章/标签/设置/RSS/上传、评论/回复/点赞、留言板、v1→v2/v3 迁移），shared 27，Web 33（共享动效策略、开场时间线单调性/阶段顺序、分享卡排版等）
 - 生产构建 + 冒烟：健康检查、站点、文章、RSS、sitemap、SPA 回退、setup status、dev login、后台鉴权、设置保存、服务端标题注入、留言板
-- 浏览器：`qa:screenshots`、`qa:admin`、`qa:intro`、`qa:transitions`；并在本轮 QA 中人工/脚本检查了初始化页、登录页、账户页、留言板、分享卡弹窗与 Canvas、Boot Splash（禁用 JS）、双层 focus 描边修复
+- 浏览器：`qa:screenshots`、`qa:admin`、`qa:intro`、`qa:intro-continuity`、`qa:transitions`；并在本轮 QA 中人工/脚本检查了初始化页、登录页、账户页、留言板、分享卡弹窗与 Canvas、Boot Splash（禁用 JS）、双层 focus 描边修复、开场进度单调性与揭幕标题可见性
 - 截图与关键帧在 `.artifacts/screenshots/`、`.artifacts/cinematic/`、`.artifacts/transitions/`（gitignored）
 
 ## 已知限制

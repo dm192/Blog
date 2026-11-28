@@ -132,6 +132,25 @@
         color: rgba(246, 238, 251, 0.32);
       }
 
+      /* The handoff is coordinated by React after its first paint. Keeping the
+         splash mounted as a sibling of #root avoids a blank frame while the
+         intro overlay is still mounting. */
+      #boot-splash.boot-splash--out {
+        pointer-events: none;
+        animation: boot-splash-out 320ms cubic-bezier(0.22, 0.9, 0.24, 1) both;
+      }
+
+      @keyframes boot-splash-out {
+        from {
+          opacity: 1;
+          transform: scale(1);
+        }
+        to {
+          opacity: 0;
+          transform: scale(1.025);
+        }
+      }
+
       [data-dl-theme="light"] #boot-splash {
         background:
           radial-gradient(760px 560px at 72% 38%, rgba(218, 160, 240, 0.34), transparent 62%),
@@ -190,6 +209,11 @@
         .boot-bar span {
           animation: none;
         }
+
+        #boot-splash.boot-splash--out {
+          animation: none;
+          opacity: 0;
+        }
       }
     </style>
     <script>
@@ -212,10 +236,12 @@
         }
       })();
     </script>
+    <script id="malsa-boot-data" type="application/json">__SITE_BOOT_JSON__</script>
   </head>
   <body>
-    <div id="root">
-      <div id="boot-splash" aria-hidden="true">
+    <div id="root"></div>
+
+    <div id="boot-splash" aria-hidden="true">
         <div class="boot-rings">
           <span class="boot-ring"></span>
           <span class="boot-ring"></span>
@@ -241,14 +267,15 @@
         <div class="boot-title">__SITE_TITLE__</div>
         <div class="boot-brand">__SITE_BRAND__ // INITIALIZING LITTLE NEST</div>
         <div class="boot-bar"><span></span></div>
-        <div class="boot-hint" data-boot-hint>SIGNAL / SYNCING</div>
-      </div>
-      <noscript>
-        <div style="padding: 48px; color: #f6eefb; font-family: sans-serif">
-          这间小窝需要 JavaScript 才能点亮。请启用 JavaScript 后刷新页面。
-        </div>
-      </noscript>
+      <div class="boot-hint" data-boot-hint>SIGNAL / SYNCING</div>
     </div>
+
+    <noscript>
+      <div style="padding: 48px; color: #f6eefb; font-family: sans-serif">
+        这间小窝需要 JavaScript 才能点亮。请启用 JavaScript 后刷新页面。
+      </div>
+    </noscript>
+
     <script>
       window.setTimeout(function () {
         var hint = document.querySelector("[data-boot-hint]");

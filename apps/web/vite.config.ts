@@ -14,6 +14,19 @@ function escapeHtml(value: string): string {
 }
 
 /** Dev-mode replacement for the site identity tokens in index.html. */
+function bootJson(): string {
+  return JSON.stringify({
+    siteTitle: DEFAULT_SITE_SETTINGS.siteTitle,
+    brandLatin: DEFAULT_SITE_SETTINGS.brandLatin,
+    brandSubtitle: DEFAULT_SITE_SETTINGS.brandSubtitle,
+    introSubtitle: DEFAULT_SITE_SETTINGS.introSubtitle,
+    introKicker: DEFAULT_SITE_SETTINGS.introKicker,
+  })
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026");
+}
+
 function siteTokensPlugin() {
   return {
     name: "malsa-site-tokens",
@@ -24,7 +37,8 @@ function siteTokensPlugin() {
       return html
         .replaceAll("__SITE_TITLE__", escapeHtml(DEFAULT_SITE_SETTINGS.siteTitle))
         .replaceAll("__SITE_DESCRIPTION__", escapeHtml(DEFAULT_SITE_SETTINGS.siteDescription))
-        .replaceAll("__SITE_BRAND__", escapeHtml(DEFAULT_SITE_SETTINGS.brandLatin));
+        .replaceAll("__SITE_BRAND__", escapeHtml(DEFAULT_SITE_SETTINGS.brandLatin))
+        .replaceAll("__SITE_BOOT_JSON__", bootJson());
     },
   };
 }

@@ -8,6 +8,7 @@ const loaders: Array<() => Promise<unknown>> = [
   () => import("../pages/ArchivePage"),
   () => import("../pages/TagsPage"),
   () => import("../pages/AboutPage"),
+  () => import("../pages/GuestbookPage"),
   () => import("../pages/NotFoundPage"),
 ];
 
@@ -36,5 +37,6 @@ export function preloadRouteForPath(pathname: string): void {
   else if (path === "/archive") load = () => import("../pages/ArchivePage");
   else if (path === "/tags") load = () => import("../pages/TagsPage");
   else if (path === "/about") load = () => import("../pages/AboutPage");
+  else if (path === "/guestbook") load = () => import("../pages/GuestbookPage");
   if (load) void load().catch(() => undefined);
 }

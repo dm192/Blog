@@ -19,7 +19,7 @@
   transform: translate3d(0, 0.55em, 0) rotateX(-62deg) scale(0.96);
   transform-origin: 50% 100%;
   animation: cine-char-in 0.72s cubic-bezier(0.16, 0.72, 0.2, 1)
-    calc(1.02s + var(--split-index, 0) * 0.052s) both;
+    calc(0.32s + var(--split-index, 0) * 0.042s) both;
 }
 
 .cine-intro__wordmark .split-text__char.is-accent {
@@ -34,29 +34,6 @@
     filter: blur(3px);
   }
   60% {
-    opacity: 1;
-    filter: blur(0);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* Home hero: staged rise with a slight overshoot, only after the intro. */
-html[data-cinema="reveal"] .hero__title .split-text__char {
-  opacity: 0;
-  animation: hero-char-in 1.05s cubic-bezier(0.16, 0.72, 0.2, 1)
-    calc(0.02s + var(--split-index, 0) * 0.034s) both;
-}
-
-@keyframes hero-char-in {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 0.42em, 0) rotateX(-38deg);
-    filter: blur(4px);
-  }
-  70% {
     opacity: 1;
     filter: blur(0);
   }
