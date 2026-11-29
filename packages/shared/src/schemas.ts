@@ -49,6 +49,60 @@ export const commentInputSchema = z.object({
   honeypot: z.string().max(200).default(""),
 });
 
+const pollKeyPattern = /^p_[a-z0-9]{8,32}$/;
+const pollOptionKeyPattern = /^o_[a-z0-9]{6,32}$/;
+
+export const pollOptionSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .regex(pollOptionKeyPattern, "选项 key 格式不正确"),
+  label: z.string().trim().min(1, "选项不能为空").max(80, "选项最多 80 个字符"),
+});
+
+export const pollDefinitionSchema = z
+  .object({
+    key: z.string().trim().regex(pollKeyPattern, "投票 key 格式不正确"),
+    question: z.string().trim().min(1, "投票问题不能为空").max(160, "投票问题最多 160 个字符"),
+    allowMultiple: z.boolean().default(false),
+    options: z
+      .array(pollOptionSchema)
+      .min(2, "至少需要 2 个选项")
+      .max(8, "最多 8 个选项"),
+  })
+  .superRefine((poll, ctx) => {
+    const seenKeys = new Set<string>();
+    const seenLabels = new Set<string>();
+    for (const [index, option] of poll.options.entries()) {
+      if (seenKeys.has(option.key)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["options", index, "key"],
+          message: "选项 key 不能重复",
+        });
+      }
+      seenKeys.add(option.key);
+      const normalized = option.label.toLocaleLowerCase();
+      if (seenLabels.has(normalized)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["options", index, "label"],
+          message: "选项文案不能重复",
+        });
+      }
+      seenLabels.add(normalized);
+    }
+  });
+
+export type PollDefinitionPayload = z.infer<typeof pollDefinitionSchema>;
+
+export const pollVoteInputSchema = z.object({
+  optionKeys: z
+    .array(z.string().trim().regex(pollOptionKeyPattern, "选项 key 格式不正确"))
+    .min(1, "请至少选择一个选项")
+    .max(8, "选项数量不正确"),
+});
+
 export const accountUpdateSchema = z.object({
   displayName: z.string().trim().min(1, "昵称不能为空").max(40, "昵称最多 40 个字符"),
   bio: z.string().trim().max(200, "简介最多 200 个字符").default(""),

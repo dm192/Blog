@@ -12,6 +12,7 @@ import { registerAdminRoutes } from "./routes/admin.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerCommentRoutes } from "./routes/comments.js";
 import { registerFeedRoutes } from "./routes/feeds.js";
+import { registerPollRoutes } from "./routes/polls.js";
 import { registerPostRoutes } from "./routes/posts.js";
 import { registerSetupRoutes } from "./routes/setup.js";
 import { registerSiteRoutes } from "./routes/site.js";
@@ -129,6 +130,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<BuiltAp
   await registerSiteRoutes(app, ctx);
   await registerPostRoutes(app, ctx);
   await registerCommentRoutes(app, ctx);
+  await registerPollRoutes(app, ctx);
   await registerAuthRoutes(app, ctx);
   await registerSetupRoutes(app, ctx);
   await registerAccountRoutes(app, ctx);

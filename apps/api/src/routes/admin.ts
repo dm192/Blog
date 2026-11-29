@@ -9,6 +9,7 @@ import {
   tagInputSchema,
   toPositiveInt,
   uniqueSlug,
+  validatePollBlocks,
   type AdminStats,
   type PostDetail,
   type PostInput,
@@ -51,6 +52,26 @@ function toDetail(post: PostWithContent): PostDetail {
   return { ...post, liked: false, prev: null, next: null };
 }
 
+function parsePostPolls(content: string) {
+  const result = validatePollBlocks(content);
+  if (result.errors.length > 0) {
+    const first = result.errors[0]!;
+    throw badRequest(
+      `投票配置有误：${first.message}`,
+      { content: first.message ?? "投票配置有误" },
+    );
+  }
+  return result.definitions;
+}
+
+function pollSyncError(error: unknown): ApiError {
+  return new ApiError(
+    400,
+    "POLL_SYNC_FAILED",
+    error instanceof Error ? `投票保存失败：${error.message}` : "投票保存失败",
+  );
+}
+
 export async function registerAdminRoutes(
   app: FastifyInstance,
   ctx: RouteContext,
@@ -90,15 +111,22 @@ export async function registerAdminRoutes(
         const slug = uniqueSlug(payload.slug || payload.title, (candidate) =>
           ctx.store.slugTaken(candidate),
         );
+        const polls = parsePostPolls(payload.content);
         const input: PostInput = {
           ...payload,
           summary: payload.summary || excerptFromMarkdown(payload.content, 160),
         };
-        const id = ctx.store.createPost({
-          input,
-          slug,
-          wordCount: countWords(payload.content),
-        });
+        let id: number;
+        try {
+          id = ctx.store.createPost({
+            input,
+            slug,
+            wordCount: countWords(payload.content),
+            polls,
+          });
+        } catch (error) {
+          throw pollSyncError(error);
+        }
         const post = ctx.store.getPostById(id);
         if (!post) throw new ApiError(500, "CREATE_FAILED", "文章创建失败");
         return reply.code(201).send({ data: toDetail(post) });
@@ -113,11 +141,21 @@ export async function registerAdminRoutes(
         const slug = desired
           ? uniqueSlug(desired, (candidate) => ctx.store.slugTaken(candidate, id))
           : existing.slug;
+        const polls = parsePostPolls(payload.content);
         const input: PostInput = {
           ...payload,
           summary: payload.summary || excerptFromMarkdown(payload.content, 160),
         };
-        ctx.store.updatePost(id, { input, slug, wordCount: countWords(payload.content) });
+        try {
+          ctx.store.updatePost(id, {
+            input,
+            slug,
+            wordCount: countWords(payload.content),
+            polls,
+          });
+        } catch (error) {
+          throw pollSyncError(error);
+        }
         const updated = ctx.store.getPostById(id);
         if (!updated) throw notFound("文章不存在");
         return { data: toDetail(updated) };

@@ -19,6 +19,7 @@ import type {
   PaginationMeta,
   PostDetail,
   PostInput,
+  PollView,
   PostStatus,
   PostSummary,
   SetupStatus,
@@ -160,6 +161,12 @@ export const api = {
     send<LikeResult>(`/api/posts/${encodeURIComponent(slug)}/like`, "POST", {}),
   view: (slug: string) =>
     send<ViewResult>(`/api/posts/${encodeURIComponent(slug)}/view`, "POST", {}),
+
+  poll: {
+    get: (key: string) => get<PollView>(`/api/polls/${encodeURIComponent(key)}`),
+    vote: (key: string, optionKeys: string[]) =>
+      send<PollView>(`/api/polls/${encodeURIComponent(key)}/vote`, "POST", { optionKeys }),
+  },
 
   guestbook: {
     list: (page = 1, pageSize = 10) =>

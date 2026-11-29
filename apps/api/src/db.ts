@@ -198,6 +198,42 @@ const MIGRATIONS: Migration[] = [
       UPDATE settings SET value = 'true' WHERE key = 'commentAutoApprove' AND value = 'false';
     `,
   },
+  {
+    version: 4,
+    sql: `
+      CREATE TABLE polls (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        poll_key TEXT NOT NULL UNIQUE,
+        post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+        question TEXT NOT NULL,
+        allow_multiple INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX polls_post ON polls(post_id);
+
+      CREATE TABLE poll_options (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        poll_id INTEGER NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+        option_key TEXT NOT NULL,
+        label TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        UNIQUE (poll_id, option_key)
+      );
+      CREATE INDEX poll_options_poll ON poll_options(poll_id);
+
+      CREATE TABLE poll_votes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        poll_id INTEGER NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+        option_id INTEGER NOT NULL REFERENCES poll_options(id) ON DELETE CASCADE,
+        account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        UNIQUE (poll_id, option_id, account_id)
+      );
+      CREATE INDEX poll_votes_poll ON poll_votes(poll_id);
+      CREATE INDEX poll_votes_account ON poll_votes(account_id);
+    `,
+  },
 ];
 
 export function openDatabase(dbPath: string): Db {

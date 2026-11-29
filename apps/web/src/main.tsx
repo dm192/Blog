@@ -14,6 +14,7 @@ import "./styles/prose.css";
 import "./styles/admin.css";
 import "./styles/cinematic.css";
 import "./styles/motion-extra.css";
+import "./styles/poll.css";
 import { App } from "./App";
 import { AppErrorBoundary } from "./components/ui/ErrorBoundary";
 import { MotionPreferenceProvider, useMotionPreference } from "./cinematic/motion-preference";

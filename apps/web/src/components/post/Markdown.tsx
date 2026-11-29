@@ -7,7 +7,9 @@ import {
 } from "@deyloom/react";
 import {
   Children,
+  createContext,
   isValidElement,
+  useContext,
   useRef,
   useState,
   type ReactNode,
@@ -18,6 +20,9 @@ import rehypeSlug from "rehype-slug";
 import remarkGfm from "remark-gfm";
 import { CinematicLink } from "../../cinematic/CinematicLink";
 import { cn } from "../../lib/format";
+import { PollEmbed } from "./PollEmbed";
+
+const PollPreviewContext = createContext(false);
 
 function CopyIcon({ done }: { done: boolean }) {
   if (done) return <DeyloomIcons.CheckIcon />;
@@ -72,6 +77,22 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
+function sourceText(node: ReactNode): string {
+  if (!isValidElement(node)) return "";
+  const children = (node.props as { children?: ReactNode }).children;
+  if (Array.isArray(children)) return children.map(String).join("");
+  return typeof children === "string" ? children : String(children ?? "");
+}
+
+function PollAwarePre({ children }: { children?: ReactNode }) {
+  const preview = useContext(PollPreviewContext);
+  const first = Children.toArray(children)[0];
+  if (languageOf(first) === "poll") {
+    return <PollEmbed source={sourceText(first)} preview={preview} />;
+  }
+  return <CodeBlock>{children}</CodeBlock>;
+}
+
 function ZoomImage({ src, alt }: { src?: string; alt?: string }) {
   const [open, setOpen] = useState(false);
   if (!src) return null;
@@ -117,7 +138,7 @@ const components: Components = {
     );
   },
   img: ({ src, alt }) => <ZoomImage src={typeof src === "string" ? src : undefined} alt={alt} />,
-  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+  pre: ({ children }) => <PollAwarePre>{children}</PollAwarePre>,
   table: ({ children }) => (
     <div className="prose__table-wrap">
       <table>{children}</table>
@@ -131,18 +152,22 @@ const components: Components = {
 interface MarkdownProps {
   content: string;
   className?: string;
+  /** Disable actual voting when rendering an admin editor preview. */
+  pollPreview?: boolean;
 }
 
-export function Markdown({ content, className }: MarkdownProps) {
+export function Markdown({ content, className, pollPreview = false }: MarkdownProps) {
   return (
-    <div className={cn("prose", className)}>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeSlug, [rehypeHighlight, { detect: false, ignoreMissing: true }]]}
-        components={components}
-      >
-        {content}
-      </ReactMarkdown>
-    </div>
+    <PollPreviewContext.Provider value={pollPreview}>
+      <div className={cn("prose", className)}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeSlug, [rehypeHighlight, { detect: false, ignoreMissing: true }]]}
+          components={components}
+        >
+          {content}
+        </ReactMarkdown>
+      </div>
+    </PollPreviewContext.Provider>
   );
 }

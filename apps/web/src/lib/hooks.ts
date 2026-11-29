@@ -4,6 +4,7 @@ import type {
   AccountUpdateInput,
   CommentStatus,
   CommentTargetType,
+  PollView,
   PostDetail,
   PostInput,
   PostStatus,
@@ -30,6 +31,7 @@ export const qk = {
   related: (slug: string) => ["related", slug] as const,
   comments: (slug: string, page: number) => ["comments", slug, page] as const,
   guestbook: (page: number) => ["guestbook", page] as const,
+  poll: (key: string, viewerId: number | null) => ["poll", key, viewerId ?? 0] as const,
   setup: ["setup"] as const,
   adminPosts: (params: AdminPostListParams) => ["admin", "posts", params] as const,
   adminPost: (id: number) => ["admin", "post", id] as const,
@@ -309,6 +311,27 @@ export function useCreateGuestbookMessage() {
   return useMutation({
     mutationFn: (input: { content: string }) => api.guestbook.create(input),
     onSuccess: () => invalidateCommentSurfaces(queryClient),
+  });
+}
+
+export function usePoll(key: string | undefined, viewerId: number | null) {
+  return useQuery({
+    queryKey: qk.poll(key ?? "", viewerId),
+    queryFn: async () => (await api.poll.get(key!)).data,
+    enabled: Boolean(key),
+    retry: false,
+    staleTime: 15_000,
+  });
+}
+
+export function useVotePoll(key: string, viewerId: number | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (optionKeys: string[]) => api.poll.vote(key, optionKeys),
+    onSuccess: ({ data }) => {
+      queryClient.setQueryData<PollView>(qk.poll(key, viewerId), data);
+      void queryClient.invalidateQueries({ queryKey: ["poll", key] });
+    },
   });
 }
 

@@ -18,6 +18,10 @@
 | --- | --- |
 | ![OAuth 登录](docs/screenshots/login.jpg) | ![分享卡](docs/screenshots/share-card.jpg) |
 
+| 文章内嵌投票 | 后台投票编辑 |
+| --- | --- |
+| ![文章内嵌投票](docs/screenshots/poll.jpg) | ![后台投票编辑](docs/screenshots/poll-editor.jpg) |
+
 ## 功能
 
 **前台**
@@ -28,6 +32,7 @@
 - 归档、标签索引、关于、留言板、账户设置、404、响应式移动端
 - **OAuth-only 账户**：Google / GitHub / Microsoft / Apple / X；首次初始化向导；个人昵称、简介、头像上传；没有用户名密码
 - **留言板 `/guestbook`**：登录后留言、一层回复、账户点赞、站长回复高亮、审核队列
+- **文章投票**：编辑器弹窗插入，一篇文章可放多个；每个投票可选单选/多选，登录后投票、可改票；投票后才显示票数/比例
 - **留言分享卡**：任意有回复的留言都可生成竖版 `1080×1440` 或横版 `1200×630` PNG，支持下载、复制图片、系统分享
 - **文章评论**：登录后评论/回复/点赞、作者或管理员删除、审核状态；文章主的点赞仍保持匿名访客去重
 - 深色/亮色主题（`?theme=light|dark`），⌘K / Ctrl+K 搜索，RSS、sitemap、robots
@@ -36,6 +41,7 @@
 
 - 概览：文章、草稿、待审评论、阅读趋势、最近评论
 - 文章：筛选、Markdown 分栏编辑、标签、封面（渐变配色或上传/外链）、置顶、草稿/发布、草稿预览
+- 投票：编辑器内插入/编辑/删除投票块，兼容手写 `poll` JSON，侧栏实时列出本文投票
 - 评论：按来源（文章/留言板）和状态筛选、通过/拒绝/删除、管理员回复
 - 留言板：管理留言与回复、直接回复、生成回复卡
 - 标签：创建/重命名/删除
@@ -120,12 +126,13 @@ npm run dev
 | `npm run build` | 构建 shared → API → Web |
 | `npm start` | 生产模式，需先 build；`SERVE_WEB=1` |
 | `npm run typecheck` | 三个 workspace 类型检查 |
-| `npm run test` | 全部 Vitest：**138 个**（shared 27 + API 78 + Web 33） |
+| `npm run test` | 全部 Vitest：**153 个**（shared 36 + API 84 + Web 33） |
 | `npm run verify` | 类型检查 + 测试 + 构建 + 生产冒烟 |
 | `npm run seed:reset` | 清库重建演示数据；不会创建管理员 |
 | `npm run auth:reset` | 清空账户/OAuth 配置/会话，保留文章与评论，重新进入 `/setup` |
 | `npm run qa:screenshots` | 截图到 `.artifacts/screenshots/`（需要运行中的站点；后台截图需 `ALLOW_DEV_LOGIN=1`） |
 | `npm run qa:admin` | 无头 Chrome 后台 E2E：登录 → 新建草稿 → API 校验 → 删除 |
+| `npm run qa:polls` | 浏览器 E2E：匿名登录门禁 → 投票/改票/多选 → 后台插入并保存投票 |
 | `npm run qa:intro` | 片头关键帧、Skip、Esc、reduced-motion |
 | `npm run qa:intro-continuity` | 采样开场时间线：无空白帧、进度单调、阶段顺序、标题可见、帘幕完整卸载、Skip/reduced-motion |
 | `npm run qa:transitions` | 封面共享元素 / 帘幕降级 / reduced-motion |
@@ -137,6 +144,30 @@ npm run dev
 - 公开页 `/guestbook`，任何登录账户可留言、回复任意一条留言、点赞；管理员回复带有站长标记。
 - 分享卡在浏览器端用 Canvas 绘制（无服务端渲染、无外部图片/CORS 依赖），使用系统字体和首字母/渐变色头像。竖版 1080×1440、横版 1200×630；下载/复制/系统分享按浏览器能力启用。
 - 分享卡包含留言、最新回复、作者、日期、站点标题与 URL；不包含邮箱等私密信息。
+
+## 文章投票
+
+- 在后台文章编辑器工具栏点「投票」，弹窗填写问题、2–8 个选项、单选/多选后插入。一篇文章可插入多个投票；侧栏会列出正文中的投票并可编辑/删除。
+- 投票以自定义 Markdown 代码块保存，JSON 可直接手写与修改：
+
+  ```poll
+  {
+    "key": "p_xxxxxxxxxxxx",
+    "question": "你更喜欢哪种文章节奏？",
+    "allowMultiple": false,
+    "options": [
+      { "key": "o_xxxxxxxx", "label": "慢慢读的长文" },
+      { "key": "o_yyyyyyyy", "label": "短小的随笔" }
+    ]
+  }
+  ```
+
+- 投票需要登录才能提交；未登录访客能看到题目和选项，但看不到票数，点击时引导登录并返回原文章。
+- 同一账户对同一投票只保留最后一份票；单选改票覆盖旧票，多选提交一组成员，重新提交覆盖。
+- 结果在投票后才显示：参与人数、每个选项票数和占参与人数比例；多选时比例可总和超过 100%。
+- 草稿/未发布文章不能被匿名读取或投票；管理员可在后台预览。
+- 移动投票块位置、改问题/选项文案会保留未变选项的票；删除选项会删除该选项票，切换单选/多选或删除整个投票块会清空对应票数。编辑器侧栏会提示删除的影响。
+- 字数/阅读时长/自动摘要会忽略 `poll` 代码块；RSS 只输出摘要。
 
 ## 品牌、首屏加载与电影化系统
 
@@ -157,6 +188,7 @@ npm run dev
 - `GET /api/health`、`GET /api/site`、`GET /api/tags`、`GET /api/archive`
 - `GET /api/posts`、`GET /api/posts/:slug`、`GET /api/posts/:slug/related`
 - `GET /api/posts/:slug/comments`、`GET /api/guestbook`
+- `GET /api/polls/:key`（登录后才返回票数/比例）
 - `POST /api/posts/:slug/like`、`POST /api/posts/:slug/view`
 - `GET /rss.xml`、`GET /sitemap.xml`、`GET /robots.txt`
 
@@ -170,15 +202,17 @@ npm run dev
 **登录后互动**
 - `POST /api/posts/:slug/comments`、`POST /api/comments/:id/reply`、`POST /api/comments/:id/like`、`DELETE /api/comments/:id`
 - `POST /api/guestbook`
+- `POST /api/polls/:key/vote`（登录；单选/多选，可改票）
 
 **后台**（会话 + `admin` 角色，前缀 `/api/admin`）：文章 CRUD、标签、评论审核/回复、留言板、统计、设置、图片上传、OAuth provider 管理。文章点赞仍按匿名访客 Cookie 去重；评论/留言点赞按账户去重。
 
 ## 数据库与恢复
 
-表：`accounts`、`oauth_accounts`、`auth_providers`、`sessions`、`posts`、`tags`、`post_tags`、`comments`（文章 + 留言板统一表，一层回复）、`comment_likes`、`likes`、`view_events`、`settings`、`meta`。
+表：`accounts`、`oauth_accounts`、`auth_providers`、`sessions`、`posts`、`tags`、`post_tags`、`comments`（文章 + 留言板统一表，一层回复）、`comment_likes`、`polls`、`poll_options`、`poll_votes`、`likes`、`view_events`、`settings`、`meta`。
 
 - 迁移 v2 移除了旧的用户名/密码 `users`/`sessions`，新建账户体系与统一评论表；文章、标签、历史评论内容会保留（历史评论以作者快照展示）。
 - 迁移 v3 把旧演示库的评论自动通过默认值修正为开启（登录用户直接显示；后台仍可切回审核制）。
+- 迁移 v4 新增文章投票表；文章正文里的 `poll` 代码块是投票定义来源，保存文章时同步到数据库。
 - 搞不定登录配置时运行 `npm run auth:reset`，然后重新 `/setup`。它会清空账户/OAuth/会话，但保留文章与评论。
 - **备份 `data/blog.db` + `data/uploads/` + `data/auth-secret`**。`auth-secret` 丢了，已保存的 provider 密钥无法解密，需要重新填。
 
@@ -198,9 +232,9 @@ PUBLIC_ORIGIN=https://your.domain SERVE_WEB=1 NODE_ENV=production npm start
 
 ## 验证
 
-- **138 个 Vitest**：API 8 个文件 78 个测试（setup 安全、OAuth mock、账户/角色、文章/标签/设置/RSS/上传、评论/回复/点赞、留言板、v1→v2/v3 迁移），shared 27，Web 33（共享动效策略、开场时间线单调性/阶段顺序、分享卡排版等）
+- **153 个 Vitest**：API 9 个文件 84 个测试（setup 安全、OAuth mock、账户/角色、文章/标签/设置/RSS/上传、评论/回复/点赞、留言板、文章投票、v1→v2/v3/v4 迁移），shared 36（含投票块解析），Web 33（共享动效策略、开场时间线单调性/阶段顺序、分享卡排版等）
 - 生产构建 + 冒烟：健康检查、站点、文章、RSS、sitemap、SPA 回退、setup status、dev login、后台鉴权、设置保存、服务端标题注入、留言板
-- 浏览器：`qa:screenshots`、`qa:admin`、`qa:intro`、`qa:intro-continuity`、`qa:transitions`；并在本轮 QA 中人工/脚本检查了初始化页、登录页、账户页、留言板、分享卡弹窗与 Canvas、Boot Splash（禁用 JS）、双层 focus 描边修复、开场进度单调性与揭幕标题可见性
+- 浏览器：`qa:screenshots`、`qa:admin`、`qa:polls`、`qa:intro`、`qa:intro-continuity`、`qa:transitions`；并在本轮 QA 中人工/脚本检查了初始化页、登录页、账户页、留言板、投票登录门禁/改票/多选/分享卡、Boot Splash（禁用 JS）、双层 focus 描边修复、开场进度单调性与揭幕标题可见性
 - 截图与关键帧在 `.artifacts/screenshots/`、`.artifacts/cinematic/`、`.artifacts/transitions/`（gitignored）
 
 ## 已知限制
@@ -211,6 +245,7 @@ PUBLIC_ORIGIN=https://your.domain SERVE_WEB=1 NODE_ENV=production npm start
 - 升级旧库会清空旧密码账户与会话，文章/评论内容保留；升级前请备份。
 - Apple 需要付费开发者账号；X 通常没有邮箱，无法按邮箱自动合并账户，可在账户页手动绑定；Microsoft 组织应用建议配置 tenant。
 - 默认自动通过登录用户的评论；可通过后台设置切回预审核。
+- 投票不设截止时间、不支持撤回单票、不公开投票人；切换单选/多选会清空该投票已有票数。
 
 ## License 与致谢
 

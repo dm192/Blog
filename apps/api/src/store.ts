@@ -21,6 +21,7 @@ import {
   type LinkedProvider,
   type OAuthProfile,
   type OAuthProvider,
+  type PollDefinition,
   type PostInput,
   type PostSort,
   type PostStatus,
@@ -57,6 +58,7 @@ export interface CreatePostArgs {
   input: PostInput;
   slug: string;
   wordCount: number;
+  polls?: PollDefinition[];
   createdAt?: string;
   publishedAt?: string | null;
 }
@@ -65,6 +67,24 @@ export interface UpdatePostArgs {
   input: PostInput;
   slug: string;
   wordCount: number;
+  polls?: PollDefinition[];
+}
+
+export interface PollRecord {
+  id: number;
+  pollKey: string;
+  postId: number;
+  postStatus: PostStatus;
+  question: string;
+  allowMultiple: boolean;
+  createdAt: string;
+  updatedAt: string;
+  options: Array<{ id: number; key: string; label: string; position: number }>;
+}
+
+export interface PollTally {
+  totalVoters: number;
+  counts: Map<number, number>;
 }
 
 export interface CreateCommentArgs {
@@ -276,6 +296,12 @@ export interface Store {
       extraEncrypted: string | null;
     },
   ): void;
+
+  // polls
+  getPollByKey(pollKey: string): PollRecord | null;
+  getPollTally(pollId: number): PollTally;
+  getPollSelection(pollId: number, accountId: number): string[];
+  replacePollVotes(pollId: number, accountId: number, optionKeys: string[]): void;
 
   // settings & meta
   getStoredSettings(): Record<string, unknown>;
@@ -573,6 +599,108 @@ export function createStore(db: Db): Store {
     return row ? toWithContent(row) : null;
   }
 
+  /**
+   * Sync the polls declared in a post's Markdown. Must be called inside the
+   * caller's transaction (createPost/updatePost), so the post content and its
+   * poll definitions commit or fail together.
+   */
+  function syncPostPolls(postId: number, definitions: PollDefinition[]): void {
+    const byKey = new Map<string, PollDefinition>();
+    for (const definition of definitions) {
+      if (byKey.has(definition.key)) {
+        throw new Error(`duplicate poll key ${definition.key}`);
+      }
+      byKey.set(definition.key, definition);
+    }
+
+    const existingPolls = db
+      .prepare(
+        "SELECT id, poll_key, allow_multiple, created_at FROM polls WHERE post_id = ?",
+      )
+      .all(postId) as Array<{
+      id: number;
+      poll_key: string;
+      allow_multiple: number;
+      created_at: string;
+    }>;
+    const existingByKey = new Map(existingPolls.map((row) => [row.poll_key, row]));
+
+    for (const definition of definitions) {
+      const occupied = db
+        .prepare("SELECT post_id FROM polls WHERE poll_key = ?")
+        .get(definition.key) as { post_id: number } | undefined;
+      if (occupied && Number(occupied.post_id) !== postId) {
+        throw new Error(`poll key ${definition.key} is already used by another post`);
+      }
+
+      const existing = existingByKey.get(definition.key);
+      const now = isoNow();
+      let pollId: number;
+      if (!existing) {
+        const result = db
+          .prepare(
+            `INSERT INTO polls (poll_key, post_id, question, allow_multiple, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            definition.key,
+            postId,
+            definition.question,
+            definition.allowMultiple ? 1 : 0,
+            now,
+            now,
+          );
+        pollId = Number(result.lastInsertRowid);
+      } else {
+        pollId = Number(existing.id);
+        const modeChanged = Boolean(existing.allow_multiple) !== definition.allowMultiple;
+        db.prepare(
+          "UPDATE polls SET question = ?, allow_multiple = ?, updated_at = ? WHERE id = ?",
+        ).run(definition.question, definition.allowMultiple ? 1 : 0, now, pollId);
+        // A ballot's validity changes between single and multiple choice.
+        if (modeChanged) {
+          db.prepare("DELETE FROM poll_votes WHERE poll_id = ?").run(pollId);
+        }
+      }
+
+      const existingOptions = db
+        .prepare("SELECT id, option_key FROM poll_options WHERE poll_id = ?")
+        .all(pollId) as Array<{ id: number; option_key: string }>;
+      const optionByKey = new Map(existingOptions.map((row) => [row.option_key, row]));
+      const definedKeys = new Set<string>();
+
+      for (const [position, option] of definition.options.entries()) {
+        definedKeys.add(option.key);
+        const current = optionByKey.get(option.key);
+        if (current) {
+          db.prepare("UPDATE poll_options SET label = ?, position = ? WHERE id = ?").run(
+            option.label,
+            position,
+            current.id,
+          );
+        } else {
+          db.prepare(
+            "INSERT INTO poll_options (poll_id, option_key, label, position) VALUES (?, ?, ?, ?)",
+          ).run(pollId, option.key, option.label, position);
+        }
+      }
+
+      // Removed options take their votes with them (ON DELETE CASCADE).
+      for (const option of existingOptions) {
+        if (!definedKeys.has(option.option_key)) {
+          db.prepare("DELETE FROM poll_options WHERE id = ?").run(option.id);
+        }
+      }
+    }
+
+    // Polls removed from the article are removed entirely, including votes.
+    for (const existing of existingPolls) {
+      if (!byKey.has(existing.poll_key)) {
+        db.prepare("DELETE FROM polls WHERE id = ?").run(existing.id);
+      }
+    }
+  }
+
   function createPost(args: CreatePostArgs): number {
     const { input, slug, wordCount } = args;
     const now = args.createdAt ?? isoNow();
@@ -606,6 +734,7 @@ export function createStore(db: Db): Store {
         );
       const id = Number(result.lastInsertRowid);
       replacePostTags(id, input.tags);
+      syncPostPolls(id, args.polls ?? []);
       return id;
     });
   }
@@ -639,6 +768,7 @@ export function createStore(db: Db): Store {
         id,
       );
       replacePostTags(id, args.input.tags);
+      syncPostPolls(id, args.polls ?? []);
     });
   }
 
@@ -646,6 +776,7 @@ export function createStore(db: Db): Store {
     return transaction(db, () => {
       // Polymorphic comments have no FK to posts, so remove them explicitly.
       db.prepare("DELETE FROM comments WHERE target_type = 'post' AND target_id = ?").run(id);
+      db.prepare("DELETE FROM polls WHERE post_id = ?").run(id);
       const result = db.prepare("DELETE FROM posts WHERE id = ?").run(id);
       return Number(result.changes) > 0;
     });
@@ -1125,6 +1256,101 @@ export function createStore(db: Db): Store {
     return rows.map((row) => mapAdminComment(row));
   }
 
+  // ── polls ─────────────────────────────────────────────────────────────────
+  function getPollByKey(pollKey: string): PollRecord | null {
+    const row = db
+      .prepare(
+        `SELECT p.id, p.poll_key, p.post_id, p.question, p.allow_multiple,
+                p.created_at, p.updated_at, po.status AS post_status
+         FROM polls p JOIN posts po ON po.id = p.post_id
+         WHERE p.poll_key = ?`,
+      )
+      .get(pollKey) as
+      | {
+          id: number;
+          poll_key: string;
+          post_id: number;
+          question: string;
+          allow_multiple: number;
+          created_at: string;
+          updated_at: string;
+          post_status: string;
+        }
+      | undefined;
+    if (!row) return null;
+    const options = db
+      .prepare(
+        "SELECT id, option_key, label, position FROM poll_options WHERE poll_id = ? ORDER BY position ASC, id ASC",
+      )
+      .all(row.id) as Array<{
+      id: number;
+      option_key: string;
+      label: string;
+      position: number;
+    }>;
+    return {
+      id: Number(row.id),
+      pollKey: row.poll_key,
+      postId: Number(row.post_id),
+      postStatus: asStatus(row.post_status),
+      question: row.question,
+      allowMultiple: Boolean(row.allow_multiple),
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      options: options.map((option) => ({
+        id: Number(option.id),
+        key: option.option_key,
+        label: option.label,
+        position: Number(option.position),
+      })),
+    };
+  }
+
+  function getPollTally(pollId: number): PollTally {
+    const total = db
+      .prepare("SELECT COUNT(DISTINCT account_id) AS total FROM poll_votes WHERE poll_id = ?")
+      .get(pollId) as { total: number };
+    const rows = db
+      .prepare(
+        "SELECT option_id, COUNT(*) AS votes FROM poll_votes WHERE poll_id = ? GROUP BY option_id",
+      )
+      .all(pollId) as Array<{ option_id: number; votes: number }>;
+    return {
+      totalVoters: Number(total.total),
+      counts: new Map(rows.map((row) => [Number(row.option_id), Number(row.votes)])),
+    };
+  }
+
+  function getPollSelection(pollId: number, accountId: number): string[] {
+    const rows = db
+      .prepare(
+        `SELECT o.option_key
+         FROM poll_votes v JOIN poll_options o ON o.id = v.option_id
+         WHERE v.poll_id = ? AND v.account_id = ?`,
+      )
+      .all(pollId, accountId) as Array<{ option_key: string }>;
+    return rows.map((row) => row.option_key);
+  }
+
+  function replacePollVotes(pollId: number, accountId: number, optionKeys: string[]): void {
+    const uniqueKeys = [...new Set(optionKeys)];
+    transaction(db, () => {
+      db.prepare("DELETE FROM poll_votes WHERE poll_id = ? AND account_id = ?").run(
+        pollId,
+        accountId,
+      );
+      for (const key of uniqueKeys) {
+        const option = db
+          .prepare("SELECT id FROM poll_options WHERE poll_id = ? AND option_key = ?")
+          .get(pollId, key) as { id: number } | undefined;
+        if (!option) throw new Error(`unknown poll option ${key}`);
+        db.prepare(
+          "INSERT INTO poll_votes (poll_id, option_id, account_id, created_at) VALUES (?, ?, ?, ?)",
+        ).run(pollId, option.id, accountId, isoNow());
+      }
+    });
+  }
+
   // ── seeding helpers ────────────────────────────────────────────────────────
   function seedLike(postId: number, visitorHash: string, createdAt: string): void {
     db.prepare("INSERT OR IGNORE INTO likes (post_id, visitor_hash, created_at) VALUES (?, ?, ?)").run(
@@ -1475,6 +1701,10 @@ export function createStore(db: Db): Store {
     incrementView,
     isLiked,
     toggleLike,
+    getPollByKey,
+    getPollTally,
+    getPollSelection,
+    replacePollVotes,
     getPublicStats,
     getAdminStats,
     listComments,

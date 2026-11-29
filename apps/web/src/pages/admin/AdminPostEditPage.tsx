@@ -13,7 +13,11 @@ import {
 import {
   COVER_TONES,
   countWords,
+  serializePollDefinition,
+  validatePollBlocks,
   type CoverTone,
+  type ParsedPollBlock,
+  type PollDefinition,
   type PostDetail,
   type PostInput,
   type PostStatus,
@@ -22,6 +26,8 @@ import {
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Markdown } from "../../components/post/Markdown";
+import { PollComposerDialog } from "../../components/admin/PollComposerDialog";
+import { PollManagerCard } from "../../components/admin/PollManagerCard";
 import { PageLoader } from "../../components/ui/PageLoader";
 import { PostCover } from "../../components/ui/PostCover";
 import { ApiError } from "../../lib/api";
@@ -266,6 +272,13 @@ export default function AdminPostEditPage() {
   const [baseline, setBaseline] = useState(JSON.stringify(EMPTY_FORM));
   const [mode, setMode] = useState<"write" | "preview">("write");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [pollDialogOpen, setPollDialogOpen] = useState(false);
+  const [editingPoll, setEditingPoll] = useState<{
+    definition: PollDefinition;
+    start: number;
+    end: number;
+  } | null>(null);
+  const pollInsertAt = useRef<{ start: number; end: number } | null>(null);
 
   usePageMeta({ title: id ? "编辑文章 · 控制台" : "写新文章 · 控制台" });
 
@@ -323,6 +336,15 @@ export default function AdminPostEditPage() {
       toast({ title: "请先填写标题", variant: "danger" });
       return;
     }
+    const pollValidation = validatePollBlocks(form.content);
+    if (pollValidation.errors.length > 0) {
+      toast({
+        title: "投票配置有误",
+        description: pollValidation.errors[0]?.message,
+        variant: "danger",
+      });
+      return;
+    }
     const input = buildInput(status);
     if (id) {
       update.mutate(
@@ -363,6 +385,47 @@ export default function AdminPostEditPage() {
       textarea.focus();
       textarea.setSelectionRange(start + before.length, start + before.length + selected.length);
     });
+  };
+
+  const openInsertPoll = () => {
+    const textarea = textareaRef.current;
+    pollInsertAt.current = textarea
+      ? { start: textarea.selectionStart, end: textarea.selectionEnd }
+      : { start: form.content.length, end: form.content.length };
+    setEditingPoll(null);
+    setPollDialogOpen(true);
+  };
+
+  const openEditPoll = (block: ParsedPollBlock) => {
+    if (!block.definition) return;
+    setEditingPoll({ definition: block.definition, start: block.start, end: block.end });
+    setPollDialogOpen(true);
+  };
+
+  const applyPoll = (definition: PollDefinition) => {
+    const serialized = serializePollDefinition(definition);
+    if (editingPoll) {
+      const next = `${form.content.slice(0, editingPoll.start)}${serialized}${form.content.slice(editingPoll.end)}`;
+      set("content", next);
+      setEditingPoll(null);
+      return;
+    }
+    const selection = pollInsertAt.current;
+    const start = selection?.start ?? form.content.length;
+    const end = selection?.end ?? start;
+    const before = form.content.slice(0, start);
+    const after = form.content.slice(end);
+    const prefix = before.length > 0 && !before.endsWith("\n") ? "\n\n" : "";
+    const suffix = after.length > 0 && !after.startsWith("\n") ? "\n\n" : "";
+    set("content", `${before}${prefix}${serialized}${suffix}${after}`);
+  };
+
+  const deletePoll = (block: ParsedPollBlock) => {
+    if (!window.confirm("删除这个投票块及其已有票数？（保存文章后生效）")) return;
+    set(
+      "content",
+      `${form.content.slice(0, block.start)}${form.content.slice(block.end)}`.replace(/\n{3,}/g, "\n\n"),
+    );
   };
 
   if (idParam && !id) {
@@ -433,6 +496,14 @@ export default function AdminPostEditPage() {
                 {item.label}
               </button>
             ))}
+            <button
+              type="button"
+              className="editor-toolbar__button editor-toolbar__button--poll"
+              title="插入投票"
+              onClick={openInsertPoll}
+            >
+              投票
+            </button>
             <span className="editor-toolbar__hint">Markdown · GFM</span>
           </div>
 
@@ -464,7 +535,7 @@ export default function AdminPostEditPage() {
             <div className="editor-pane editor-pane--preview">
               <div className="editor-preview">
                 {form.content.trim() ? (
-                  <Markdown content={form.content} />
+                  <Markdown content={form.content} pollPreview />
                 ) : (
                   <p className="editor-preview__empty">预览会随着你的输入实时出现。</p>
                 )}
@@ -540,6 +611,13 @@ export default function AdminPostEditPage() {
             />
           </Card>
 
+          <PollManagerCard
+            content={form.content}
+            onInsert={openInsertPoll}
+            onEdit={openEditPoll}
+            onDelete={deletePoll}
+          />
+
           <Card elevation={1} className="editor-panel">
             <div className="editor-panel__head">
               <h2 className="editor-panel__title">封面</h2>
@@ -553,6 +631,16 @@ export default function AdminPostEditPage() {
           </Card>
         </aside>
       </div>
+
+      <PollComposerDialog
+        open={pollDialogOpen}
+        onOpenChange={(open) => {
+          setPollDialogOpen(open);
+          if (!open) setEditingPoll(null);
+        }}
+        initial={editingPoll?.definition ?? null}
+        onSubmit={applyPoll}
+      />
     </div>
   );
 }

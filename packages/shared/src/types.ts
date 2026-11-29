@@ -183,6 +183,47 @@ export interface OAuthProfile {
   avatarUrl: string;
 }
 
+export interface PollOptionDefinition {
+  key: string;
+  label: string;
+}
+
+export interface PollDefinition {
+  key: string;
+  question: string;
+  allowMultiple: boolean;
+  options: PollOptionDefinition[];
+}
+
+export interface PollOptionView extends PollOptionDefinition {
+  votes: number | null;
+  percent: number | null;
+  selected: boolean;
+}
+
+export interface PollView {
+  key: string;
+  question: string;
+  allowMultiple: boolean;
+  hasVoted: boolean;
+  canVote: boolean;
+  resultsVisible: boolean;
+  totalVoters: number | null;
+  options: PollOptionView[];
+}
+
+export interface PollVoteInput {
+  optionKeys: string[];
+}
+
+export interface ParsedPollBlock {
+  raw: string;
+  start: number;
+  end: number;
+  definition: PollDefinition | null;
+  error: string | null;
+}
+
 export interface CommentAuthor {
   id: number | null;
   displayName: string;
