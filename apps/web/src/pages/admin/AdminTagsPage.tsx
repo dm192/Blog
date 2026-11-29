@@ -11,14 +11,24 @@ import {
   Skeleton,
   toast,
 } from "@deyloom/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { AdminPageHeader } from "../../components/admin/AdminPageHeader";
+import { AdminQueryError } from "../../components/admin/AdminQueryError";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useAdminTags, useCreateTag, useDeleteTag, useRenameTag } from "../../lib/hooks";
 import { usePageMeta } from "../../lib/meta";
 
 export default function AdminTagsPage() {
   usePageMeta({ title: "标签管理 · 控制台" });
-  const { data: tags, isLoading } = useAdminTags();
+  const { data: tags, isLoading, error, refetch } = useAdminTags();
+  const [filter, setFilter] = useState("");
+  const filteredTags = useMemo(
+    () =>
+      (tags ?? []).filter((tag) =>
+        filter.trim() ? tag.name.toLowerCase().includes(filter.trim().toLowerCase()) : true,
+      ),
+    [filter, tags],
+  );
   const createTag = useCreateTag();
   const renameTag = useRenameTag();
   const deleteTag = useDeleteTag();
@@ -65,13 +75,11 @@ export default function AdminTagsPage() {
 
   return (
     <div className="admin-page">
-      <header className="admin-page__head">
-        <div>
-          <span className="kicker">TAGS</span>
-          <h1 className="admin-page__title">标签管理</h1>
-          <p className="admin-page__desc">给文章分门别类。删除标签不会删除文章。</p>
-        </div>
-      </header>
+      <AdminPageHeader
+        kicker="TAGS"
+        title="标签管理"
+        description="给文章分门别类。删除标签不会删除文章。"
+      />
 
       <div className="admin-tag-create">
         <Input
@@ -91,7 +99,23 @@ export default function AdminTagsPage() {
         </Button>
       </div>
 
-      {isLoading ? (
+      <div className="admin-toolbar">
+        <Input
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          placeholder="搜索标签…"
+          aria-label="搜索标签"
+        />
+        <span className="admin-toolbar__meta">共 {filteredTags.length} / {tags?.length ?? 0} 个标签</span>
+      </div>
+
+      {error ? (
+        <AdminQueryError
+          title="标签没有加载成功"
+          message={error instanceof Error ? error.message : undefined}
+          onRetry={() => void refetch()}
+        />
+      ) : isLoading ? (
         <div className="admin-tag-list" aria-busy="true">
           {[0, 1, 2, 3].map((item) => (
             <div className="admin-tag-row" key={item}>
@@ -100,11 +124,21 @@ export default function AdminTagsPage() {
             </div>
           ))}
         </div>
-      ) : (tags ?? []).length === 0 ? (
-        <EmptyState title="还没有标签" description="在上方输入名称，创建第一个标签。" />
+      ) : filteredTags.length === 0 ? (
+        <EmptyState
+          title={filter.trim() ? "没有匹配的标签" : "还没有标签"}
+          description={filter.trim() ? "换个关键词试试。" : "在上方输入名称，创建第一个标签。"}
+          action={
+            filter.trim() ? (
+              <Button variant="soft" size="sm" onClick={() => setFilter("")}>
+                清空搜索
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <ul className="admin-tag-list">
-          {(tags ?? []).map((tag) => (
+          {filteredTags.map((tag) => (
             <li className="admin-tag-row" key={tag.id}>
               <div className="admin-tag-row__main">
                 {editingId === tag.id ? (

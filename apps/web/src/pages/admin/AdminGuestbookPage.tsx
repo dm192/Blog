@@ -11,6 +11,7 @@ import {
   AvatarImage,
   Badge,
   Button,
+  Checkbox,
   DeyloomIcons,
   IconButton,
   SegmentedControl,
@@ -24,15 +25,20 @@ import type {
   CommentItem,
   CommentStatus,
 } from "@malsa/shared";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { api } from "../../lib/api";
 import { CinematicLink } from "../../cinematic/CinematicLink";
 import { ShareCardButton } from "../../components/share/ShareCardDialog";
 import { EmptyState, ErrorState } from "../../components/ui/EmptyState";
+import { AdminPageHeader } from "../../components/admin/AdminPageHeader";
 import { cn, formatDateTime, timeAgo } from "../../lib/format";
 import {
   useAdminComments,
   useAdminReplyComment,
   useDeleteComment,
+  qk,
   useMe,
   useModerateComment,
 } from "../../lib/hooks";
@@ -274,12 +280,34 @@ function DeleteMessageButton({
   );
 }
 
+function readStatus(value: string | null): StatusFilter {
+  return value === "pending" || value === "approved" || value === "rejected" ? value : "all";
+}
+
+function readPage(value: string | null): number {
+  const parsed = Number.parseInt(value ?? "1", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+function threadItemIds(thread: AdminThread): number[] {
+  return [
+    thread.root.id,
+    ...thread.root.replies.map((reply) => reply.id),
+    ...thread.flatReplies.map((reply) => reply.id),
+  ];
+}
+
 export default function AdminGuestbookPage() {
   usePageMeta({ title: "留言板管理 · 控制台" });
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [page, setPage] = useState(1);
+  const queryClient = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const status = readStatus(params.get("status"));
+  const page = readPage(params.get("page"));
   const [replyTargetId, setReplyTargetId] = useState<number | null>(null);
   const [localReplies, setLocalReplies] = useState<LocalReplies>({});
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
 
   const { data, isLoading, error, refetch } = useAdminComments({
     status,
@@ -292,6 +320,83 @@ export default function AdminGuestbookPage() {
   const messages = data?.data ?? [];
   const meta = data?.meta;
   const threads = groupThreads(messages);
+  const allSelected = threads.length > 0 && threads.every((thread) => selected.has(thread.root.id));
+  const someSelected = threads.some((thread) => selected.has(thread.root.id));
+
+  useEffect(() => {
+    setSelected(new Set());
+  }, [status, page]);
+
+  const updateParams = (nextStatus: StatusFilter, nextPage: number) => {
+    const next = new URLSearchParams();
+    if (nextStatus !== "all") next.set("status", nextStatus);
+    if (nextPage > 1) next.set("page", String(nextPage));
+    setParams(next);
+    setReplyTargetId(null);
+  };
+
+  const toggleThread = (rootId: number) => {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(rootId)) next.delete(rootId);
+      else next.add(rootId);
+      return next;
+    });
+  };
+
+  const runBulkStatus = async (next: CommentStatus) => {
+    const selectedThreads = threads.filter((thread) => selected.has(thread.root.id));
+    if (selectedThreads.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const ids = [...new Set(selectedThreads.flatMap(threadItemIds))];
+      const results = await Promise.allSettled(
+        ids.map((id) => api.admin.setCommentStatus(id, next)),
+      );
+      const success = results.filter((result) => result.status === "fulfilled").length;
+      const failed = results.length - success;
+      await queryClient.invalidateQueries({ queryKey: ["admin", "comments"] });
+      await queryClient.invalidateQueries({ queryKey: qk.adminStats });
+      await queryClient.invalidateQueries({ queryKey: ["comments"] });
+      await queryClient.invalidateQueries({ queryKey: ["guestbook"] });
+      toast({
+        title: next === "approved" ? `已通过 ${success} 条留言` : `已拒绝 ${success} 条留言`,
+        description: failed > 0 ? `${failed} 条操作失败，请刷新后重试。` : undefined,
+        variant: failed > 0 ? "danger" : "success",
+      });
+      setSelected(new Set());
+      await refetch();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const runBulkDelete = async () => {
+    setBulkDeleteOpen(false);
+    const selectedThreads = threads.filter((thread) => selected.has(thread.root.id));
+    if (selectedThreads.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const results = await Promise.allSettled(
+        selectedThreads.map((thread) => api.admin.deleteComment(thread.root.id)),
+      );
+      const success = results.filter((result) => result.status === "fulfilled").length;
+      const failed = results.length - success;
+      await queryClient.invalidateQueries({ queryKey: ["admin", "comments"] });
+      await queryClient.invalidateQueries({ queryKey: qk.adminStats });
+      await queryClient.invalidateQueries({ queryKey: ["comments"] });
+      await queryClient.invalidateQueries({ queryKey: ["guestbook"] });
+      toast({
+        title: `已删除 ${success} 个留言串`,
+        description: failed > 0 ? `${failed} 个操作失败，请刷新后重试。` : undefined,
+        variant: failed > 0 ? "danger" : "success",
+      });
+      setSelected(new Set());
+      await refetch();
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const changeStatus = (message: AdminComment, next: CommentStatus) => {
     moderate.mutate(
@@ -330,18 +435,16 @@ export default function AdminGuestbookPage() {
 
   return (
     <div className="admin-page">
-      <header className="admin-page__head">
-        <div>
-          <span className="kicker">GUESTBOOK MODERATION</span>
-          <h1 className="admin-page__title">留言板管理</h1>
-          <p className="admin-page__desc">公开留言板上的每一句问候，都在这里等候回应。</p>
-        </div>
-        <div className="admin-page__head-actions">
+      <AdminPageHeader
+        kicker="GUESTBOOK MODERATION"
+        title="留言板管理"
+        description="公开留言板上的每一句问候，都在这里等候回应。"
+        actions={
           <Button asChild variant="outline" size="sm" endIcon={<DeyloomIcons.ArrowRightIcon />}>
             <CinematicLink to="/guestbook">查看前台留言板</CinematicLink>
           </Button>
-        </div>
-      </header>
+        }
+      />
 
       <div className="admin-toolbar" role="group" aria-label="留言筛选">
         <SegmentedControl
@@ -353,14 +456,42 @@ export default function AdminGuestbookPage() {
             { value: "rejected", label: "已拒绝" },
           ]}
           value={status}
-          onValueChange={(value) => {
-            setStatus(value as StatusFilter);
-            setPage(1);
-            setReplyTargetId(null);
-          }}
+          onValueChange={(value) => updateParams(value as StatusFilter, 1)}
         />
         <span className="admin-toolbar__meta">共 {meta?.total ?? 0} 条记录</span>
+        {threads.length > 0 ? (
+          <Checkbox
+            size="sm"
+            label="全选本页"
+            aria-label="全选当前页留言串"
+            checked={allSelected}
+            indeterminate={someSelected && !allSelected}
+            onCheckedChange={() =>
+              setSelected(allSelected ? new Set() : new Set(threads.map((thread) => thread.root.id)))
+            }
+          />
+        ) : null}
       </div>
+
+      {selected.size > 0 ? (
+        <div className="admin-bulk-bar" role="region" aria-label="批量审核留言">
+          <span className="admin-bulk-bar__count">已选择 {selected.size} 个留言串</span>
+          <div className="admin-bulk-bar__actions">
+            <Button variant="soft" size="sm" disabled={bulkBusy} onClick={() => void runBulkStatus("approved")}>
+              批量通过
+            </Button>
+            <Button variant="outline" size="sm" disabled={bulkBusy} onClick={() => void runBulkStatus("rejected")}>
+              批量拒绝
+            </Button>
+            <Button variant="ghost" tone="danger" size="sm" disabled={bulkBusy} onClick={() => setBulkDeleteOpen(true)}>
+              批量删除
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
+              取消选择
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {isLoading ? (
         <div className="admin-comment-list" aria-busy="true">
@@ -398,6 +529,12 @@ export default function AdminGuestbookPage() {
               <article className="admin-comment" key={root.id}>
                 <header className="admin-comment__head">
                   <div className="admin-comment__who">
+                    <Checkbox
+                      size="sm"
+                      aria-label={`选择 ${root.author.displayName} 的留言串`}
+                      checked={selected.has(root.id)}
+                      onCheckedChange={() => toggleThread(root.id)}
+                    />
                     <CommentAvatar author={root.author} />
                     <span className="admin-comment__author">{root.author.displayName}</span>
                     {root.author.isAdmin ? (
@@ -564,10 +701,7 @@ export default function AdminGuestbookPage() {
             variant="outline"
             size="sm"
             disabled={page <= 1}
-            onClick={() => {
-              setPage((current) => Math.max(1, current - 1));
-              setReplyTargetId(null);
-            }}
+            onClick={() => updateParams(status, Math.max(1, page - 1))}
           >
             <span className="pagination__chev pagination__chev--prev">
               <DeyloomIcons.ChevronRightIcon />
@@ -581,15 +715,25 @@ export default function AdminGuestbookPage() {
             variant="outline"
             size="sm"
             disabled={page >= meta.totalPages}
-            onClick={() => {
-              setPage((current) => Math.min(meta.totalPages, current + 1));
-              setReplyTargetId(null);
-            }}
+            onClick={() => updateParams(status, Math.min(meta.totalPages, page + 1))}
           >
             <DeyloomIcons.ChevronRightIcon />
           </IconButton>
         </div>
       ) : null}
+
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogTitle>批量删除 {selected.size} 个留言串？</AlertDialogTitle>
+          <AlertDialogDescription>
+            选中的留言及其回复都会永久删除，此操作无法撤销。
+          </AlertDialogDescription>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction onClick={() => void runBulkDelete()}>
+            确认批量删除
+          </AlertDialogAction>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AdminShell } from "./components/admin/AdminShell";
+import { AdminSettingsLayout } from "./pages/admin/settings/AdminSettingsLayout";
 import { RequireAdmin } from "./components/admin/RequireAdmin";
 import { SiteLayout } from "./components/layout/SiteLayout";
 import { BootFallback } from "./components/ui/BootFallback";
@@ -63,7 +64,18 @@ export const router = createBrowserRouter([
       { path: "comments", lazy: lazyPage(() => import("./pages/admin/AdminCommentsPage")) },
       { path: "guestbook", lazy: lazyPage(() => import("./pages/admin/AdminGuestbookPage")) },
       { path: "tags", lazy: lazyPage(() => import("./pages/admin/AdminTagsPage")) },
-      { path: "settings", lazy: lazyPage(() => import("./pages/admin/AdminSettingsPage")) },
+      {
+        path: "settings",
+        element: <AdminSettingsLayout />,
+        children: [
+          { index: true, element: <Navigate to="/admin/settings/site" replace /> },
+          { path: "site", lazy: lazyPage(() => import("./pages/admin/settings/SiteSettingsPage")) },
+          { path: "brand", lazy: lazyPage(() => import("./pages/admin/settings/BrandSettingsPage")) },
+          { path: "author", lazy: lazyPage(() => import("./pages/admin/settings/AuthorSettingsPage")) },
+          { path: "content", lazy: lazyPage(() => import("./pages/admin/settings/ContentSettingsPage")) },
+          { path: "auth", lazy: lazyPage(() => import("./pages/admin/settings/AuthSettingsPage")) },
+        ],
+      },
       { path: "*", lazy: lazyPage(() => import("./pages/NotFoundPage")) },
     ],
   },

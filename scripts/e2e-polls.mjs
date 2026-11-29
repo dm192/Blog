@@ -327,7 +327,9 @@ try {
   console.log("inserted:", filled, inserted);
   if (!String(inserted).includes('"blocks":3')) failures.push("composer did not insert a third poll block");
   await evaluate(`(() => {
-    const button = [...document.querySelectorAll('.editor-head__actions button')].find((node) => node.textContent.includes('保存并发布'));
+    const button = [...document.querySelectorAll('.editor-savebar button')].find((node) =>
+      node.textContent.includes('保存并发布'),
+    );
     button?.click();
     return !!button;
   })()`);

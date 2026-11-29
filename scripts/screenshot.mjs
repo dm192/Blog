@@ -93,7 +93,7 @@ const pages = [
   },
   {
     name: "admin-settings",
-    path: "/admin/settings?theme=dark",
+    path: "/admin/settings/site?theme=dark",
     viewport: { width: 1440, height: 1600 },
     auth: true,
   },

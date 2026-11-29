@@ -2,15 +2,28 @@ import { Badge, Button, Card, DeyloomIcons, NumberFlow, Skeleton } from "@deyloo
 import { Link } from "react-router-dom";
 import { CinematicLink } from "../../cinematic/CinematicLink";
 import { PageLoader } from "../../components/ui/PageLoader";
+import { AdminPageHeader } from "../../components/admin/AdminPageHeader";
+import { AdminQueryError } from "../../components/admin/AdminQueryError";
 import { formatDate, timeAgo } from "../../lib/format";
 import { useAdminStats } from "../../lib/hooks";
 import { usePageMeta } from "../../lib/meta";
 
 export default function DashboardPage() {
-  const { data: stats, isLoading } = useAdminStats();
+  const { data: stats, isLoading, error, refetch } = useAdminStats();
   usePageMeta({ title: "概览 · 控制台" });
 
   if (isLoading) return <PageLoader label="正在加载后台数据…" />;
+  if (error) {
+    return (
+      <div className="admin-page">
+        <AdminQueryError
+          title="概览没有加载成功"
+          message={error instanceof Error ? error.message : undefined}
+          onRetry={() => void refetch()}
+        />
+      </div>
+    );
+  }
 
   const trend = stats?.viewTrend ?? [];
   const maxViews = Math.max(1, ...trend.map((point) => point.views));
@@ -18,27 +31,27 @@ export default function DashboardPage() {
 
   const cards = [
     { label: "文章总数", value: stats?.totals.posts ?? 0, hint: "含草稿", to: "/admin/posts" },
-    { label: "草稿", value: stats?.totals.drafts ?? 0, hint: "还没见光", to: "/admin/posts" },
-    { label: "待审评论", value: stats?.totals.pendingComments ?? 0, hint: "需要你决定", to: "/admin/comments" },
+    { label: "草稿", value: stats?.totals.drafts ?? 0, hint: "还没见光", to: "/admin/posts?status=draft" },
+    { label: "待审评论", value: stats?.totals.pendingComments ?? 0, hint: "需要你决定", to: "/admin/comments?status=pending" },
     { label: "总阅读", value: stats?.totals.views ?? 0, hint: "所有文章累计", to: "/admin/posts" },
   ];
 
   return (
     <div className="admin-page">
-      <header className="admin-page__head">
-        <div>
-          <span className="kicker">OVERVIEW</span>
-          <h1 className="admin-page__title">今天的小窝</h1>
-          <p className="admin-page__desc">
-            {stats?.totals.pendingComments
-              ? `有 ${stats.totals.pendingComments} 条评论在等你审核。`
-              : "一切安静，适合写点新东西。"}
-          </p>
-        </div>
-        <Button asChild variant="solid" size="md" endIcon={<DeyloomIcons.ArrowRightIcon />}>
-          <Link to="/admin/posts/new">开始写一篇</Link>
-        </Button>
-      </header>
+      <AdminPageHeader
+        kicker="OVERVIEW"
+        title="今天的小窝"
+        description={
+          stats?.totals.pendingComments
+            ? `有 ${stats.totals.pendingComments} 条评论在等你审核。`
+            : "一切安静，适合写点新东西。"
+        }
+        actions={
+          <Button asChild variant="solid" size="md" endIcon={<DeyloomIcons.ArrowRightIcon />}>
+            <Link to="/admin/posts/new">开始写一篇</Link>
+          </Button>
+        }
+      />
 
       <div className="admin-stats">
         {cards.map((card) => (

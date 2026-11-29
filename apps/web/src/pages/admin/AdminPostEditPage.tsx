@@ -1,4 +1,10 @@
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
   Badge,
   Button,
   Card,
@@ -32,6 +38,14 @@ import { PageLoader } from "../../components/ui/PageLoader";
 import { PostCover } from "../../components/ui/PostCover";
 import { ApiError } from "../../lib/api";
 import { COVER_TONE_META, COVER_TONES_LIST } from "../../lib/cover";
+import {
+  adminDraftKey,
+  readAdminDraft,
+  serializeDraftForm,
+  useAdminDraftBackup,
+  type StoredAdminDraft,
+} from "../../lib/admin-draft";
+import { useUnsavedChanges } from "../../lib/use-unsaved-changes";
 import { cn } from "../../lib/format";
 import {
   useAdminPost,
@@ -66,6 +80,13 @@ const EMPTY_FORM: FormState = {
   featured: false,
   status: "draft",
 };
+
+function formatClock(iso: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+}
 
 function toForm(post: PostDetail): FormState {
   return {
@@ -271,7 +292,13 @@ export default function AdminPostEditPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [baseline, setBaseline] = useState(JSON.stringify(EMPTY_FORM));
   const [mode, setMode] = useState<"write" | "preview">("write");
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [localDraft, setLocalDraft] = useState<StoredAdminDraft<FormState> | null>(null);
+  const [restoreChecked, setRestoreChecked] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const hydratedPostId = useRef<number | null>(null);
+  const draftKey = useMemo(() => adminDraftKey(id), [id]);
   const [pollDialogOpen, setPollDialogOpen] = useState(false);
   const [editingPoll, setEditingPoll] = useState<{
     definition: PollDefinition;
@@ -283,26 +310,63 @@ export default function AdminPostEditPage() {
   usePageMeta({ title: id ? "编辑文章 · 控制台" : "写新文章 · 控制台" });
 
   useEffect(() => {
-    if (!existing?.data) return;
+    if (!existing?.data || hydratedPostId.current === existing.data.id) return;
+    hydratedPostId.current = existing.data.id;
     const next = toForm(existing.data);
     setForm(next);
     setBaseline(JSON.stringify(next));
+    setLastSavedAt(existing.data.updatedAt);
   }, [existing]);
 
   const dirty = JSON.stringify(form) !== baseline;
   const wordCount = useMemo(() => countWords(form.content), [form.content]);
   const readingMinutes = Math.max(1, Math.ceil(wordCount / 320));
   const saving = create.isPending || update.isPending;
+  const backup = useAdminDraftBackup({
+    draftKey,
+    value: form,
+    enabled: dirty && !saving,
+  });
+  const guard = useUnsavedChanges({
+    when: dirty && !saving,
+    message: "这篇文章还有未保存的修改。离开后，本地备份会保留，但仍建议先保存。",
+  });
 
   useEffect(() => {
-    const handler = (event: BeforeUnloadEvent) => {
-      if (!dirty) return;
+    if (restoreChecked || isLoading) return;
+    if (id && !existing?.data) return;
+    setRestoreChecked(true);
+    const stored = readAdminDraft<FormState>(draftKey);
+    if (!stored) return;
+    const serverForm = existing?.data ? toForm(existing.data) : EMPTY_FORM;
+    if (serializeDraftForm(stored.form) !== serializeDraftForm(serverForm)) {
+      setLocalDraft(stored);
+    }
+  }, [draftKey, existing, id, isLoading, restoreChecked]);
+
+  const restoreLocalDraft = () => {
+    if (!localDraft) return;
+    setForm(localDraft.form);
+    setLocalDraft(null);
+    setBaseline(JSON.stringify(existing?.data ? toForm(existing.data) : EMPTY_FORM));
+    toast({ title: "已恢复本地草稿", variant: "success" });
+  };
+
+  const discardLocalDraft = () => {
+    backup.clear();
+    setLocalDraft(null);
+    toast({ title: "已丢弃本地草稿" });
+  };
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "s") return;
       event.preventDefault();
-      event.returnValue = "";
+      if (!saving) persist(form.status);
     };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [dirty]);
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  });
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -333,11 +397,14 @@ export default function AdminPostEditPage() {
 
   const persist = (status: PostStatus) => {
     if (!form.title.trim()) {
+      titleRef.current?.focus();
+      titleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast({ title: "请先填写标题", variant: "danger" });
       return;
     }
     const pollValidation = validatePollBlocks(form.content);
     if (pollValidation.errors.length > 0) {
+      document.querySelector(".poll-manager")?.scrollIntoView({ behavior: "smooth", block: "center" });
       toast({
         title: "投票配置有误",
         description: pollValidation.errors[0]?.message,
@@ -354,6 +421,8 @@ export default function AdminPostEditPage() {
             const next = toForm(data);
             setForm(next);
             setBaseline(JSON.stringify(next));
+            setLastSavedAt(data.updatedAt);
+            backup.clear();
             toast({
               title: status === "published" ? "文章已发布" : "草稿已保存",
               variant: "success",
@@ -365,6 +434,7 @@ export default function AdminPostEditPage() {
     } else {
       create.mutate(input, {
         onSuccess: ({ data }) => {
+          backup.clear();
           toast({ title: status === "published" ? "文章已发布" : "草稿已保存", variant: "success" });
           navigate(`/admin/posts/${data.id}/edit`, { replace: true });
         },
@@ -452,30 +522,62 @@ export default function AdminPostEditPage() {
         <div>
           <span className="kicker">{id ? "EDIT POST" : "NEW POST"}</span>
           <h1 className="admin-page__title">{id ? "编辑文章" : "写一篇新文章"}</h1>
-          <p className="admin-page__desc">
-            {dirty ? "有未保存的修改。" : "改动会实时出现在右侧预览里。"}
-          </p>
+          <p className="admin-page__desc">改动会实时出现在右侧预览里；离开前会自动拦截未保存修改。</p>
         </div>
-        <div className="editor-head__actions">
-          {id && form.slug ? (
-            <Button asChild variant="ghost" size="sm">
-              <Link to={`/posts/${encodeURIComponent(form.slug)}`} target="_blank" rel="noreferrer">
-                预览
-              </Link>
-            </Button>
+        {id && form.slug ? (
+          <Button asChild variant="ghost" size="sm">
+            <Link to={`/posts/${encodeURIComponent(form.slug)}`} target="_blank" rel="noreferrer">
+              查看前台
+            </Link>
+          </Button>
+        ) : null}
+      </header>
+
+      <div className="editor-savebar" role="region" aria-label="保存状态">
+        <div className="editor-savebar__status" aria-live="polite">
+          <span
+            className={cn(
+              "editor-savebar__state",
+              dirty ? "is-dirty" : "is-saved",
+              saving && "is-saving",
+            )}
+          >
+            {saving ? "保存中…" : dirty ? "未保存" : id ? "已保存" : "尚未保存"}
+          </span>
+          {lastSavedAt && !dirty ? (
+            <span className="editor-savebar__time">上次保存 {formatClock(lastSavedAt)}</span>
           ) : null}
-          <Button variant="outline" onClick={() => persist("draft")} loading={saving}>
+          {backup.savedAt && dirty ? (
+            <span className="editor-savebar__time editor-savebar__time--local">
+              本地备份 {formatClock(backup.savedAt)}
+            </span>
+          ) : null}
+          <span className="editor-savebar__hint">Ctrl/⌘ S 保存</span>
+        </div>
+        <div className="editor-savebar__actions">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => persist("draft")}
+            loading={saving}
+          >
             存为草稿
           </Button>
-          <Button variant="solid" onClick={() => persist("published")} loading={saving}>
+          <Button
+            variant="solid"
+            size="sm"
+            onClick={() => persist("published")}
+            loading={saving}
+          >
             {form.status === "published" ? "保存并发布" : "发布文章"}
           </Button>
         </div>
-      </header>
+      </div>
 
       <div className="editor-layout">
         <div className="editor-main">
           <input
+            ref={titleRef}
             className="editor-title"
             value={form.title}
             onChange={(event) => set("title", event.target.value)}
@@ -631,6 +733,26 @@ export default function AdminPostEditPage() {
           </Card>
         </aside>
       </div>
+
+      <AlertDialog
+        open={localDraft !== null}
+        onOpenChange={(open) => {
+          if (!open) setLocalDraft(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogTitle>发现本地草稿</AlertDialogTitle>
+          <AlertDialogDescription>
+            {localDraft
+              ? `浏览器里保存着 ${formatClock(localDraft.savedAt)} 的未保存内容，要恢复吗？`
+              : "浏览器里保存着未保存内容，要恢复吗？"}
+          </AlertDialogDescription>
+          <AlertDialogCancel onClick={discardLocalDraft}>丢弃本地草稿</AlertDialogCancel>
+          <AlertDialogAction onClick={restoreLocalDraft}>恢复本地草稿</AlertDialogAction>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {guard.dialog}
 
       <PollComposerDialog
         open={pollDialogOpen}

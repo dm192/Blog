@@ -29,7 +29,8 @@
     "qa:transitions": "node scripts/transition-frames.mjs",
     "auth:reset": "npm run auth:reset -w @malsa/api",
     "qa:intro-continuity": "node scripts/intro-continuity.mjs",
-    "qa:polls": "node scripts/e2e-polls.mjs"
+    "qa:polls": "node scripts/e2e-polls.mjs",
+    "qa:admin-ux": "node scripts/e2e-admin-ux.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.0.7",
